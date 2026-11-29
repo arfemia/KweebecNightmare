@@ -12,7 +12,7 @@
   "ServerVersion": ">=0.7.0-pre.0 <0.8.0",
   "Dependencies": {
     "Hytale:NPC": "*",
-    "Ziggfreed:ZiggfreedCommon": ">=2.5.0"
+    "Ziggfreed:ZiggfreedCommon": ">=3.0.0"
   },
   "OptionalDependencies": {
     "Ziggfreed:MMOSkillTree": "*"
