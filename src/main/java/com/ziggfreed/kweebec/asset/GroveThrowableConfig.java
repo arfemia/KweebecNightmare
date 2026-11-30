@@ -10,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import javax.annotation.Nonnull;
 
+import com.ziggfreed.common.owner.OwnerAssetFile;
 import com.ziggfreed.kweebec.util.SafeLog;
 
 /**
@@ -31,9 +32,10 @@ public final class GroveThrowableConfig {
     private final ConcurrentHashMap<String, GroveThrowableAsset> entries = new ConcurrentHashMap<>();
 
     /** The {@code pack < owner} fold of the throwable ASSETS; the owner form edits this one. */
-    private final KweebecAssetStore<GroveThrowableAsset> assets = new KweebecAssetStore<>();
-    private final KweebecOwnerFile<GroveThrowableAsset> owner = new KweebecOwnerFile<>("throwables.json",
-            "grove throwable", GroveThrowableAsset.class, GroveThrowableAsset.CODEC, assets, this::refold);
+    private final OwnerAssetFile.Fold<GroveThrowableAsset> assets = new OwnerAssetFile.Fold<>();
+    private final OwnerAssetFile<GroveThrowableAsset> owner = new OwnerAssetFile<>(KweebecOwnerMenu.FOLDER,
+            "throwables.json", "grove throwable", GroveThrowableAsset.class, GroveThrowableAsset.CODEC, assets,
+            this::refold);
 
     private GroveThrowableConfig() {
     }
@@ -49,7 +51,7 @@ public final class GroveThrowableConfig {
     /**
      * Entry point for {@code KweebecAssetRegistrar}'s grove-throwable load listener: the decoded pack layer (the engine
      * has already merged every pack by id) with the server owner's {@code throwables.json} read over it leaf by leaf
-     * ({@link KweebecOwnerFile}). ADD-only - there is no jar floor to preserve.
+     * ({@link OwnerAssetFile}). ADD-only - there is no jar floor to preserve.
      *
      * @param layer decoded grove throwables by lowercase id
      */
@@ -61,7 +63,7 @@ public final class GroveThrowableConfig {
 
     /** The owner file this config's form writes (registered once at setup). */
     @Nonnull
-    public KweebecOwnerFile<GroveThrowableAsset> owner() {
+    public OwnerAssetFile<GroveThrowableAsset> owner() {
         return owner;
     }
 

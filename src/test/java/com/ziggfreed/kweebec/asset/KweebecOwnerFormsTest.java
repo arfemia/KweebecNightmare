@@ -41,10 +41,10 @@ class KweebecOwnerFormsTest {
     private static final Path LANG = RESOURCES.resolve(Path.of("Languages", "en-US", "kweebecnightmare.lang"));
 
     private static final Set<String> BOUND = Set.of(
-            KweebecOwnerFile.bindingId("presets.json"),
-            KweebecOwnerFile.bindingId("hunters.json"),
-            KweebecOwnerFile.bindingId("mutators.json"),
-            KweebecOwnerFile.bindingId("throwables.json"));
+            KweebecOwnerMenu.FOLDER.bindingId("presets.json"),
+            KweebecOwnerMenu.FOLDER.bindingId("hunters.json"),
+            KweebecOwnerMenu.FOLDER.bindingId("mutators.json"),
+            KweebecOwnerMenu.FOLDER.bindingId("throwables.json"));
 
     @Test
     void everyFormHasItsOwnPlaceInTheSectionAndNamesABoundFileAndRealWords() throws IOException {

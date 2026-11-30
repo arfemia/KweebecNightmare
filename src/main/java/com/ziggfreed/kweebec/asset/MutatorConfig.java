@@ -9,6 +9,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
+import com.ziggfreed.common.owner.OwnerAssetFile;
 import com.ziggfreed.kweebec.util.SafeLog;
 
 /**
@@ -17,7 +18,7 @@ import com.ziggfreed.kweebec.util.SafeLog;
  * {@link DefaultMutators}); a pack's {@code Server/KweebecNightmare/Mutators/*.json}
  * overlays by id (last-pack-wins, or {@code replace} drops the defaults for that
  * type); the server owner's {@code mutators.json} lands over both leaf by leaf
- * ({@link KweebecOwnerFile}).
+ * ({@link OwnerAssetFile}).
  *
  * <p>A {@link RoundPresetAsset}'s authored {@code Mutators} ids resolve against this
  * config in {@link PresetConfig#resolve(String)}, which stacks each one's additive
@@ -32,9 +33,9 @@ public final class MutatorConfig {
     private final ConcurrentHashMap<String, MutatorAsset> mutators = new ConcurrentHashMap<>();
 
     /** The {@code defaults < pack < owner} fold of the mutator ASSETS; the owner form edits this one. */
-    private final KweebecAssetStore<MutatorAsset> assets = new KweebecAssetStore<>();
-    private final KweebecOwnerFile<MutatorAsset> owner = new KweebecOwnerFile<>("mutators.json", "mutator",
-            MutatorAsset.class, MutatorAsset.CODEC, assets, this::refold);
+    private final OwnerAssetFile.Fold<MutatorAsset> assets = new OwnerAssetFile.Fold<>();
+    private final OwnerAssetFile<MutatorAsset> owner = new OwnerAssetFile<>(KweebecOwnerMenu.FOLDER,
+            "mutators.json", "mutator", MutatorAsset.class, MutatorAsset.CODEC, assets, this::refold);
 
     private MutatorConfig() {
         loadDefaults(false);
@@ -67,7 +68,7 @@ public final class MutatorConfig {
     /**
      * Entry point for {@code KweebecAssetRegistrar}'s mutator-load listener. The handler hands in each pack
      * {@link MutatorAsset} keyed by lowercase id (decoded by the engine via the shared {@code MutatorAsset.CODEC});
-     * the server owner's {@code mutators.json} is read over them leaf by leaf ({@link KweebecOwnerFile}).
+     * the server owner's {@code mutators.json} is read over them leaf by leaf ({@link OwnerAssetFile}).
      *
      * @param layer   decoded mutators by lowercase id
      * @param replace {@code true} to drop the jar defaults for the mutators type
@@ -82,7 +83,7 @@ public final class MutatorConfig {
 
     /** The owner file this config's form writes (registered once at setup). */
     @Nonnull
-    public KweebecOwnerFile<MutatorAsset> owner() {
+    public OwnerAssetFile<MutatorAsset> owner() {
         return owner;
     }
 

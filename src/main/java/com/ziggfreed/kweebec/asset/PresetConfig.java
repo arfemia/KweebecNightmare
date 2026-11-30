@@ -11,6 +11,7 @@ import javax.annotation.Nullable;
 
 import com.ziggfreed.common.instance.preset.InstancePreset;
 import com.ziggfreed.common.instance.preset.InstancePresetConfig;
+import com.ziggfreed.common.owner.OwnerAssetFile;
 import com.ziggfreed.common.owner.OwnerLifts;
 import com.ziggfreed.kweebec.round.RuleSet;
 import com.ziggfreed.kweebec.util.SafeLog;
@@ -22,7 +23,7 @@ import com.ziggfreed.kweebec.util.SafeLog;
  * the bundled defaults with any external pack overlay (by id, last-pack-wins or the
  * Control {@code replace} mode) BEFORE {@code KweebecAssetRegistrar}'s preset-load
  * listener hands the decoded set here via {@link #mergePackLayer}, and the server
- * owner's {@code presets.json} lands over it leaf by leaf ({@link KweebecOwnerFile}).
+ * owner's {@code presets.json} lands over it leaf by leaf ({@link OwnerAssetFile}).
  *
  * <p>A 4th <b>runtime</b> tier lives above this in {@code RoundService} via
  * {@code KweebecNightmareAPI} (an installed MMO calls
@@ -53,9 +54,9 @@ public final class PresetConfig {
     private final ConcurrentHashMap<String, String[]> mutatorIds = new ConcurrentHashMap<>();
 
     /** The {@code defaults < pack < owner} fold of the preset ASSETS; the owner form edits this one. */
-    private final KweebecAssetStore<RoundPresetAsset> assets = new KweebecAssetStore<>();
-    private final KweebecOwnerFile<RoundPresetAsset> owner = new KweebecOwnerFile<>("presets.json", "preset",
-            RoundPresetAsset.class, RoundPresetAsset.CODEC, assets, this::refold, List.of(
+    private final OwnerAssetFile.Fold<RoundPresetAsset> assets = new OwnerAssetFile.Fold<>();
+    private final OwnerAssetFile<RoundPresetAsset> owner = new OwnerAssetFile<>(KweebecOwnerMenu.FOLDER,
+            "presets.json", "preset", RoundPresetAsset.class, RoundPresetAsset.CODEC, assets, this::refold, List.of(
                     // The two maps of bloom item id to a number, and the list of regrow times, as words a form can type.
                     OwnerLifts.mapWords("ThrowableDamageWords", "ThrowableDamage", null),
                     OwnerLifts.mapWords("GatherHealthRestoreWords", "GatherHealthRestore", null),
@@ -80,7 +81,7 @@ public final class PresetConfig {
      * Entry point for {@code KweebecAssetRegistrar}'s preset-load listener. The handler hands in every loaded
      * {@code RoundPresetAsset} (the bundled defaults AND any external pack overlay, already merged by the engine's asset
      * system) as the pack layer; the server owner's {@code presets.json} is read over it leaf by leaf
-     * ({@link KweebecOwnerFile}), and the folded result is decoded into the RuleSets {@link #resolve} answers. It REPLACES
+     * ({@link OwnerAssetFile}), and the folded result is decoded into the RuleSets {@link #resolve} answers. It REPLACES
      * the effective set wholesale (the incoming map is the complete, already-merged result).
      *
      * @param layer   the loaded preset assets by lowercase id
@@ -94,7 +95,7 @@ public final class PresetConfig {
 
     /** The binding the owner form writes {@code presets.json} through (registered once at setup). */
     @Nonnull
-    public KweebecOwnerFile<RoundPresetAsset> owner() {
+    public OwnerAssetFile<RoundPresetAsset> owner() {
         return owner;
     }
 

@@ -10,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
+import com.ziggfreed.common.owner.OwnerAssetFile;
 import com.ziggfreed.kweebec.util.SafeLog;
 
 /**
@@ -18,7 +19,7 @@ import com.ziggfreed.kweebec.util.SafeLog;
  * single hardcoded hunter, see {@link DefaultHunters}); a pack's
  * {@code Server/KweebecNightmare/Hunters/*.json} overlays by id (last-pack-wins, or
  * {@code replace} drops the defaults for that type); the server owner's {@code hunters.json}
- * lands over both leaf by leaf ({@link KweebecOwnerFile}).
+ * lands over both leaf by leaf ({@link OwnerAssetFile}).
  *
  * <p>{@code AiHunterController} does NOT consume this yet (Phase 2A wires the
  * roster); the config is the data home a {@link com.ziggfreed.kweebec.round.RuleSet}'s
@@ -35,9 +36,9 @@ public final class HunterArchetypeConfig {
     private final ConcurrentHashMap<String, HunterArchetypeAsset> archetypes = new ConcurrentHashMap<>();
 
     /** The {@code defaults < pack < owner} fold of the archetype ASSETS; the owner form edits this one. */
-    private final KweebecAssetStore<HunterArchetypeAsset> assets = new KweebecAssetStore<>();
-    private final KweebecOwnerFile<HunterArchetypeAsset> owner = new KweebecOwnerFile<>("hunters.json", "hunter",
-            HunterArchetypeAsset.class, HunterArchetypeAsset.CODEC, assets, this::refold);
+    private final OwnerAssetFile.Fold<HunterArchetypeAsset> assets = new OwnerAssetFile.Fold<>();
+    private final OwnerAssetFile<HunterArchetypeAsset> owner = new OwnerAssetFile<>(KweebecOwnerMenu.FOLDER,
+            "hunters.json", "hunter", HunterArchetypeAsset.class, HunterArchetypeAsset.CODEC, assets, this::refold);
 
     private HunterArchetypeConfig() {
         loadDefaults(false);
@@ -71,7 +72,7 @@ public final class HunterArchetypeConfig {
      * Entry point for {@code KweebecAssetRegistrar}'s hunter-load listener. The handler hands in each pack
      * {@link HunterArchetypeAsset} keyed by lowercase id (decoded by the engine via the shared
      * {@code HunterArchetypeAsset.CODEC}); the server owner's {@code hunters.json} is read over them leaf by leaf
-     * ({@link KweebecOwnerFile}).
+     * ({@link OwnerAssetFile}).
      *
      * @param layer   decoded archetypes by lowercase id
      * @param replace {@code true} to drop the jar defaults for the hunters type
@@ -86,7 +87,7 @@ public final class HunterArchetypeConfig {
 
     /** The owner file this config's form writes (registered once at setup). */
     @Nonnull
-    public KweebecOwnerFile<HunterArchetypeAsset> owner() {
+    public OwnerAssetFile<HunterArchetypeAsset> owner() {
         return owner;
     }
 
