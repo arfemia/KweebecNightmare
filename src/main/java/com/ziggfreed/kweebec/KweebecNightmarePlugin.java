@@ -19,6 +19,7 @@ import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.ziggfreed.common.npc.NpcActions;
 import com.ziggfreed.common.npc.NpcAutoSpawn;
 import com.ziggfreed.kweebec.asset.KweebecAssetRegistrar;
+import com.ziggfreed.kweebec.asset.KweebecOwnerMenu;
 import com.ziggfreed.kweebec.boss.BossEncounterListener;
 import com.ziggfreed.kweebec.command.KweebecCommand;
 import com.ziggfreed.kweebec.death.CocoonOnDeathSystem;
@@ -108,6 +109,9 @@ public class KweebecNightmarePlugin extends JavaPlugin {
         // Custom asset stores (Presets, Hunters, Control) - registered FIRST so they
         // exist before the engine's asset-load event; their load listeners fold pack
         // content into PresetConfig / HunterArchetypeConfig (defaults < pack < owner).
+        // The owner files (presets, hunters, mutators, grove throwables) and the /zigadmin section
+        // their forms sit in: set before the stores load, since each load event reads its file.
+        KweebecOwnerMenu.register(getDataDirectory());
         KweebecAssetRegistrar.registerAll(this);
 
         // Death interception: cocoon in-round players, leave everyone else's death alone.

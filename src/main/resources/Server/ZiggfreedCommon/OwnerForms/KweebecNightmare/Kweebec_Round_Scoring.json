@@ -1,0 +1,132 @@
+{
+  "$Comment": "Kweebec Nightmare's scoring and scares screen on the owner menu (/zigadmin): one row per round preset, each opening the points a finished round earns, the win and lose sounds and the jumpscare. Saved into presets.json in the mod's data folder under the preset's id; the next round that starts uses it. Every word is a key of kweebecnightmare.lang.",
+  "Title": "kweebecnightmare.form.scoring.title",
+  "Description": "kweebecnightmare.form.scoring.desc",
+  "Icon": "Weapon_Sword_Iron",
+  "Section": "kweebecnightmare",
+  "Order": 130,
+  "File": "KweebecNightmare/presets.json",
+  "Entries": {},
+  "Sections": [
+    {
+      "Heading": "kweebecnightmare.form.scoring.heading.scoring",
+      "Note": "kweebecnightmare.form.scoring.note.scoring",
+      "Fields": [
+        {
+          "Path": "Baseline",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.scoring.baseline",
+          "Hint": "kweebecnightmare.form.scoring.baseline.hint",
+          "Min": 0,
+          "Max": 100000
+        },
+        {
+          "Path": "ParTimeSeconds",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.scoring.par_time_seconds",
+          "Hint": "kweebecnightmare.form.scoring.par_time_seconds.hint",
+          "Min": 0,
+          "Max": 7200
+        },
+        {
+          "Path": "TimePointsPerSecond",
+          "Kind": "Number",
+          "Label": "kweebecnightmare.form.scoring.time_points_per_second",
+          "Hint": "kweebecnightmare.form.scoring.time_points_per_second.hint",
+          "Min": 0,
+          "Max": 1000
+        },
+        {
+          "Path": "DamagePointsPerHp",
+          "Kind": "Number",
+          "Label": "kweebecnightmare.form.scoring.damage_points_per_hp",
+          "Hint": "kweebecnightmare.form.scoring.damage_points_per_hp.hint",
+          "Min": 0,
+          "Max": 1000
+        },
+        {
+          "Path": "DamageBudget",
+          "Kind": "Number",
+          "Label": "kweebecnightmare.form.scoring.damage_budget",
+          "Hint": "kweebecnightmare.form.scoring.damage_budget.hint",
+          "Min": 0,
+          "Max": 100000
+        },
+        {
+          "Path": "StunBonusPer",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.scoring.stun_bonus_per",
+          "Hint": "kweebecnightmare.form.scoring.stun_bonus_per.hint",
+          "Min": 0,
+          "Max": 10000
+        },
+        {
+          "Path": "ShrineBonusPer",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.scoring.shrine_bonus_per",
+          "Hint": "kweebecnightmare.form.scoring.shrine_bonus_per.hint",
+          "Min": 0,
+          "Max": 10000
+        },
+        {
+          "Path": "AllShrinesBonus",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.scoring.all_shrines_bonus",
+          "Hint": "kweebecnightmare.form.scoring.all_shrines_bonus.hint",
+          "Min": 0,
+          "Max": 100000
+        }
+      ]
+    },
+    {
+      "Heading": "kweebecnightmare.form.scoring.heading.sounds",
+      "Fields": [
+        {
+          "Path": "WinSoundId",
+          "Kind": "Text",
+          "Label": "kweebecnightmare.form.scoring.win_sound_id",
+          "Hint": "kweebecnightmare.form.scoring.win_sound_id.hint"
+        },
+        {
+          "Path": "LoseSoundId",
+          "Kind": "Text",
+          "Label": "kweebecnightmare.form.scoring.lose_sound_id",
+          "Hint": "kweebecnightmare.form.scoring.lose_sound_id.hint"
+        }
+      ]
+    },
+    {
+      "Heading": "kweebecnightmare.form.scoring.heading.scare",
+      "Fields": [
+        {
+          "Path": "JumpscareEnabled",
+          "Kind": "Switch",
+          "Label": "kweebecnightmare.form.scoring.jumpscare_enabled",
+          "Hint": "kweebecnightmare.form.scoring.jumpscare_enabled.hint"
+        },
+        {
+          "Path": "JumpscareBeatId",
+          "Kind": "Text",
+          "Label": "kweebecnightmare.form.scoring.jumpscare_beat_id",
+          "Hint": "kweebecnightmare.form.scoring.jumpscare_beat_id.hint"
+        },
+        {
+          "Path": "JumpscareShakeIntensity",
+          "Kind": "Chance",
+          "Label": "kweebecnightmare.form.scoring.jumpscare_shake_intensity",
+          "Hint": "kweebecnightmare.form.scoring.jumpscare_shake_intensity.hint",
+          "Min": 0,
+          "Max": 1
+        },
+        {
+          "Path": "JumpscareCooldownSeconds",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.scoring.jumpscare_cooldown_seconds",
+          "Hint": "kweebecnightmare.form.scoring.jumpscare_cooldown_seconds.hint",
+          "Min": 0,
+          "Max": 600
+        }
+      ]
+    }
+  ]
+}

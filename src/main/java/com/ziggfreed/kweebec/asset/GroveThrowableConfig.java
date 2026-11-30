@@ -2,6 +2,7 @@ package com.ziggfreed.kweebec.asset;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -26,8 +27,13 @@ public final class GroveThrowableConfig {
 
     private static GroveThrowableConfig instance;
 
-    /** Effective grove throwables by lowercase id (pack layer; no jar defaults). */
+    /** Effective grove throwables by lowercase id (pack < owner; no jar defaults), rebuilt after every read. */
     private final ConcurrentHashMap<String, GroveThrowableAsset> entries = new ConcurrentHashMap<>();
+
+    /** The {@code pack < owner} fold of the throwable ASSETS; the owner form edits this one. */
+    private final KweebecAssetStore<GroveThrowableAsset> assets = new KweebecAssetStore<>();
+    private final KweebecOwnerFile<GroveThrowableAsset> owner = new KweebecOwnerFile<>("throwables.json",
+            "grove throwable", GroveThrowableAsset.class, GroveThrowableAsset.CODEC, assets, this::refold);
 
     private GroveThrowableConfig() {
     }
@@ -41,17 +47,33 @@ public final class GroveThrowableConfig {
     }
 
     /**
-     * Entry point for {@code KweebecAssetRegistrar}'s grove-throwable load listener: replace the effective
-     * set with the decoded pack layer (the engine has already merged every pack by id). ADD-only - there is
-     * no jar floor to preserve.
+     * Entry point for {@code KweebecAssetRegistrar}'s grove-throwable load listener: the decoded pack layer (the engine
+     * has already merged every pack by id) with the server owner's {@code throwables.json} read over it leaf by leaf
+     * ({@link KweebecOwnerFile}). ADD-only - there is no jar floor to preserve.
      *
      * @param layer decoded grove throwables by lowercase id
      */
     public synchronized void mergePackLayer(@Nonnull Map<String, GroveThrowableAsset> layer) {
-        entries.clear();
-        entries.putAll(layer);
+        owner.mergePackLayer(layer);
         SafeLog.info("[Kweebec][AssetPacks] GroveThrowable layer applied (" + layer.size()
                 + " entries, " + placeable().size() + " enabled+placeable)");
+    }
+
+    /** The owner file this config's form writes (registered once at setup). */
+    @Nonnull
+    public KweebecOwnerFile<GroveThrowableAsset> owner() {
+        return owner;
+    }
+
+    private synchronized void refold() {
+        Map<String, GroveThrowableAsset> eff = new LinkedHashMap<>();
+        for (Map.Entry<String, GroveThrowableAsset> entry : assets.all().entrySet()) {
+            if (entry.getValue() != null) {
+                eff.put(entry.getKey().toLowerCase(Locale.ROOT), entry.getValue());
+            }
+        }
+        entries.clear();
+        entries.putAll(eff);
     }
 
     /** All effective grove throwables by id (unmodifiable). */

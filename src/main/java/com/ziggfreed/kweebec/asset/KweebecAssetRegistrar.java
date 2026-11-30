@@ -10,7 +10,6 @@ import com.hypixel.hytale.assetstore.event.LoadedAssetsEvent;
 import com.hypixel.hytale.assetstore.map.DefaultAssetMap;
 import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.ziggfreed.common.asset.AssetStoreRegistrar;
-import com.ziggfreed.kweebec.round.RuleSet;
 import com.ziggfreed.kweebec.util.SafeLog;
 
 /**
@@ -87,32 +86,27 @@ public final class KweebecAssetRegistrar {
     // ==================== load listeners (Pattern A typed-map fold) ====================
 
     /**
-     * Fold pack {@link RoundPresetAsset}s into {@link PresetConfig}. Iterates the typed asset
-     * map (Pattern A), skips engine-base entries, decodes each to a {@link RuleSet} via the
-     * asset's {@code toRuleSet}. The display name + the enabled flag are NOT read here - they
-     * are cross-cutting fields the co-keyed common {@code InstancePresetAsset} owns
-     * ({@code PresetConfig.nameKey} delegates to it; presentation/enable filtering reads it).
+     * Fold pack {@link RoundPresetAsset}s into {@link PresetConfig}. Iterates the typed asset map (Pattern A) and hands
+     * the decoded assets over as the pack layer: the config reads the server owner's {@code presets.json} over them
+     * leaf by leaf and decodes the folded result into RuleSets via the asset's {@code toRuleSet}. The display name +
+     * the enabled flag are NOT read here - they are cross-cutting fields the co-keyed common {@code InstancePresetAsset}
+     * owns ({@code PresetConfig.nameKey} delegates to it; presentation/enable filtering reads it).
      */
     static void onPresetAssetsLoaded(
             LoadedAssetsEvent<String, RoundPresetAsset, DefaultAssetMap<String, RoundPresetAsset>> event) {
         DefaultAssetMap<String, RoundPresetAsset> assetMap = event.getAssetMap();
-        Map<String, RuleSet> layer = new LinkedHashMap<>();
-        Map<String, String[]> mutatorIds = new LinkedHashMap<>();
+        Map<String, RoundPresetAsset> layer = new LinkedHashMap<>();
         for (Map.Entry<String, RoundPresetAsset> entry : assetMap.getAssetMap().entrySet()) {
-            String key = entry.getKey();
             // NO default-pack skip: the bundled Server/KweebecNightmare/Presets/*.json ARE our presets
             // (the JSON is the single source of truth - there is no Java DefaultPresets floor). The engine
             // has already folded the bundled defaults with any external pack overlay into this map by id.
             RoundPresetAsset asset = entry.getValue();
-            if (asset == null) {
-                continue;
+            if (asset != null) {
+                layer.put(entry.getKey().toLowerCase(Locale.ROOT), asset);
             }
-            String id = key.toLowerCase(Locale.ROOT);
-            layer.put(id, asset.toRuleSet(id));
-            mutatorIds.put(id, asset.mutators());
         }
         boolean replace = KweebecPackControlRegistry.isReplace(KweebecPackControlAsset.PRESETS);
-        PresetConfig.getInstance().mergePackLayer(layer, mutatorIds, replace);
+        PresetConfig.getInstance().mergePackLayer(layer, replace);
     }
 
     /**

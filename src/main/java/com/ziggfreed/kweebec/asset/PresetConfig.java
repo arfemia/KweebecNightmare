@@ -1,5 +1,6 @@
 package com.ziggfreed.kweebec.asset;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -10,6 +11,7 @@ import javax.annotation.Nullable;
 
 import com.ziggfreed.common.instance.preset.InstancePreset;
 import com.ziggfreed.common.instance.preset.InstancePresetConfig;
+import com.ziggfreed.common.owner.OwnerLifts;
 import com.ziggfreed.kweebec.round.RuleSet;
 import com.ziggfreed.kweebec.util.SafeLog;
 
@@ -19,7 +21,8 @@ import com.ziggfreed.kweebec.util.SafeLog;
  * truth - there are NO Java-baked default presets); the engine's asset system folds
  * the bundled defaults with any external pack overlay (by id, last-pack-wins or the
  * Control {@code replace} mode) BEFORE {@code KweebecAssetRegistrar}'s preset-load
- * listener hands the decoded set here via {@link #mergePackLayer}.
+ * listener hands the decoded set here via {@link #mergePackLayer}, and the server
+ * owner's {@code presets.json} lands over it leaf by leaf ({@link KweebecOwnerFile}).
  *
  * <p>A 4th <b>runtime</b> tier lives above this in {@code RoundService} via
  * {@code KweebecNightmareAPI} (an installed MMO calls
@@ -49,6 +52,15 @@ public final class PresetConfig {
     /** Authored mutator ids per preset (lowercase id -> ordered mutator ids), stacked at resolve. */
     private final ConcurrentHashMap<String, String[]> mutatorIds = new ConcurrentHashMap<>();
 
+    /** The {@code defaults < pack < owner} fold of the preset ASSETS; the owner form edits this one. */
+    private final KweebecAssetStore<RoundPresetAsset> assets = new KweebecAssetStore<>();
+    private final KweebecOwnerFile<RoundPresetAsset> owner = new KweebecOwnerFile<>("presets.json", "preset",
+            RoundPresetAsset.class, RoundPresetAsset.CODEC, assets, this::refold, List.of(
+                    // The two maps of bloom item id to a number, and the list of regrow times, as words a form can type.
+                    OwnerLifts.mapWords("ThrowableDamageWords", "ThrowableDamage", null),
+                    OwnerLifts.mapWords("GatherHealthRestoreWords", "GatherHealthRestore", null),
+                    NumberListLift.whole("MoonbloomRespawnAtSecondsWords", "MoonbloomRespawnAtSeconds")));
+
     private PresetConfig() {
         // No Java defaults: presets are loaded from Server/KweebecNightmare/Presets/*.json
         // via mergePackLayer when the asset LoadedAssetsEvent fires (post-setup).
@@ -65,26 +77,48 @@ public final class PresetConfig {
     // ==================== pack/JSON layer ====================
 
     /**
-     * Entry point for {@code KweebecAssetRegistrar}'s preset-load listener. The handler
-     * decodes every loaded {@code RoundPresetAsset} (the bundled defaults AND any external
-     * pack overlay, already merged by the engine's asset system) into a RuleSet via the
-     * shared {@code RoundPresetAsset.CODEC}, so this layer arrives already typed and
-     * fully folded. It REPLACES the effective set wholesale (the incoming map is the
-     * complete, already-merged result).
+     * Entry point for {@code KweebecAssetRegistrar}'s preset-load listener. The handler hands in every loaded
+     * {@code RoundPresetAsset} (the bundled defaults AND any external pack overlay, already merged by the engine's asset
+     * system) as the pack layer; the server owner's {@code presets.json} is read over it leaf by leaf
+     * ({@link KweebecOwnerFile}), and the folded result is decoded into the RuleSets {@link #resolve} answers. It REPLACES
+     * the effective set wholesale (the incoming map is the complete, already-merged result).
      *
-     * @param layer       decoded BASE RuleSets by lowercase id (un-mutated)
-     * @param mutatorIds  authored mutator ids per preset (stacked at resolve time)
-     * @param replace     unused (the engine's asset merge + Control mode already decided
-     *                    add/replace before this fires); kept for call-site symmetry
+     * @param layer   the loaded preset assets by lowercase id
+     * @param replace unused (the engine's asset merge + Control mode already decided add/replace before this fires);
+     *                kept for call-site symmetry
      */
-    public synchronized void mergePackLayer(@Nonnull Map<String, RuleSet> layer,
-                                            @Nonnull Map<String, String[]> mutatorIds,
-                                            boolean replace) {
+    public void mergePackLayer(@Nonnull Map<String, RoundPresetAsset> layer, boolean replace) {
+        owner.mergePackLayer(layer);
+        SafeLog.info("[Kweebec][AssetPacks] Presets loaded from JSON (" + presets.size() + " effective).");
+    }
+
+    /** The binding the owner form writes {@code presets.json} through (registered once at setup). */
+    @Nonnull
+    public KweebecOwnerFile<RoundPresetAsset> owner() {
+        return owner;
+    }
+
+    /**
+     * Rebuild the runtime view from the folded assets (owner over pack): each preset's base RuleSet and its authored
+     * mutator ids. Runs after every owner read, so a saved number lands for the next round to start; a round already
+     * running holds the RuleSet it was built with.
+     */
+    private synchronized void refold() {
+        Map<String, RuleSet> layer = new LinkedHashMap<>();
+        Map<String, String[]> ids = new LinkedHashMap<>();
+        for (Map.Entry<String, RoundPresetAsset> entry : assets.all().entrySet()) {
+            RoundPresetAsset asset = entry.getValue();
+            if (asset == null) {
+                continue;
+            }
+            String key = entry.getKey().toLowerCase(Locale.ROOT);
+            layer.put(key, asset.toRuleSet(key));
+            ids.put(key, asset.mutators());
+        }
         presets.clear();
         presets.putAll(layer);
-        this.mutatorIds.clear();
-        this.mutatorIds.putAll(mutatorIds);
-        SafeLog.info("[Kweebec][AssetPacks] Presets loaded from JSON (" + presets.size() + " effective).");
+        mutatorIds.clear();
+        mutatorIds.putAll(ids);
     }
 
     // ==================== resolve / queries ====================

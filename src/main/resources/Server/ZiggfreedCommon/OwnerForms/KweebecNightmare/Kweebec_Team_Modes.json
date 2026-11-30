@@ -1,0 +1,225 @@
+{
+  "$Comment": "Kweebec Nightmare's team rounds screen on the owner menu (/zigadmin): one row per round preset, each opening the team, life, respawn and capture-point numbers the team presets read (only a preset that writes a team size is listed). Saved into presets.json in the mod's data folder under the preset's id; the next round that starts uses it. Every word is a key of kweebecnightmare.lang.",
+  "Title": "kweebecnightmare.form.team.title",
+  "Description": "kweebecnightmare.form.team.desc",
+  "Icon": "Weapon_Sword_Iron",
+  "Section": "kweebecnightmare",
+  "Order": 140,
+  "File": "KweebecNightmare/presets.json",
+  "Entries": {
+    "Having": "TeamSize"
+  },
+  "Sections": [
+    {
+      "Heading": "kweebecnightmare.form.team.heading.teams",
+      "Fields": [
+        {
+          "Path": "TeamSize",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.team.team_size",
+          "Hint": "kweebecnightmare.form.team.team_size.hint",
+          "Min": 1,
+          "Max": 25
+        },
+        {
+          "Path": "FriendlyFire",
+          "Kind": "Switch",
+          "Label": "kweebecnightmare.form.team.friendly_fire",
+          "Hint": "kweebecnightmare.form.team.friendly_fire.hint"
+        },
+        {
+          "Path": "ModelSwapId",
+          "Kind": "Text",
+          "Label": "kweebecnightmare.form.team.model_swap_id",
+          "Hint": "kweebecnightmare.form.team.model_swap_id.hint"
+        },
+        {
+          "Path": "ModelSwapScale",
+          "Kind": "Number",
+          "Label": "kweebecnightmare.form.team.model_swap_scale",
+          "Hint": "kweebecnightmare.form.team.model_swap_scale.hint",
+          "Min": 0.1,
+          "Max": 10
+        }
+      ]
+    },
+    {
+      "Heading": "kweebecnightmare.form.team.heading.match",
+      "Fields": [
+        {
+          "Path": "WinCondition",
+          "Kind": "Choice",
+          "Label": "kweebecnightmare.form.team.win_condition",
+          "Hint": "kweebecnightmare.form.team.win_condition.hint",
+          "Choices": [
+            {
+              "Value": "LAST_TEAM_STANDING",
+              "Label": "kweebecnightmare.form.team.win_condition.last_team_standing"
+            },
+            {
+              "Value": "MOST_HITS_LANDED",
+              "Label": "kweebecnightmare.form.team.win_condition.most_hits_landed"
+            },
+            {
+              "Value": "MOST_KILLS",
+              "Label": "kweebecnightmare.form.team.win_condition.most_kills"
+            },
+            {
+              "Value": "TDM_SCORE_TO_KILLS",
+              "Label": "kweebecnightmare.form.team.win_condition.tdm_score_to_kills"
+            }
+          ]
+        },
+        {
+          "Path": "RespawnPolicy",
+          "Kind": "Choice",
+          "Label": "kweebecnightmare.form.team.respawn_policy",
+          "Hint": "kweebecnightmare.form.team.respawn_policy.hint",
+          "Choices": [
+            {
+              "Value": "NONE",
+              "Label": "kweebecnightmare.form.team.respawn_policy.none"
+            },
+            {
+              "Value": "LIMITED",
+              "Label": "kweebecnightmare.form.team.respawn_policy.limited"
+            },
+            {
+              "Value": "INFINITE",
+              "Label": "kweebecnightmare.form.team.respawn_policy.infinite"
+            }
+          ]
+        },
+        {
+          "Path": "RespawnDelaySeconds",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.team.respawn_delay_seconds",
+          "Hint": "kweebecnightmare.form.team.respawn_delay_seconds.hint",
+          "Min": 0,
+          "Max": 120
+        },
+        {
+          "Path": "MaxLives",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.team.max_lives",
+          "Hint": "kweebecnightmare.form.team.max_lives.hint",
+          "Min": 1,
+          "Max": 99
+        },
+        {
+          "Path": "ScoreToWin",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.team.score_to_win",
+          "Hint": "kweebecnightmare.form.team.score_to_win.hint",
+          "Min": 0,
+          "Max": 999
+        },
+        {
+          "Path": "SuddenDeathSeconds",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.team.sudden_death_seconds",
+          "Hint": "kweebecnightmare.form.team.sudden_death_seconds.hint",
+          "Min": 0,
+          "Max": 600
+        },
+        {
+          "Path": "MushroomCadenceSeconds",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.team.mushroom_cadence_seconds",
+          "Hint": "kweebecnightmare.form.team.mushroom_cadence_seconds.hint",
+          "Min": 0,
+          "Max": 600
+        },
+        {
+          "Path": "MushroomWaveCount",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.team.mushroom_wave_count",
+          "Hint": "kweebecnightmare.form.team.mushroom_wave_count.hint",
+          "Min": 0,
+          "Max": 50
+        },
+        {
+          "Path": "MushroomMaxAlive",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.team.mushroom_max_alive",
+          "Hint": "kweebecnightmare.form.team.mushroom_max_alive.hint",
+          "Min": 0,
+          "Max": 500
+        },
+        {
+          "Path": "MushroomCycle",
+          "Kind": "List",
+          "Label": "kweebecnightmare.form.team.mushroom_cycle",
+          "Hint": "kweebecnightmare.form.team.mushroom_cycle.hint"
+        }
+      ]
+    },
+    {
+      "Heading": "kweebecnightmare.form.team.heading.capture",
+      "Fields": [
+        {
+          "Path": "DominationScoreToWin",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.team.domination_score_to_win",
+          "Hint": "kweebecnightmare.form.team.domination_score_to_win.hint",
+          "Min": 1,
+          "Max": 100000
+        },
+        {
+          "Path": "DominationPointHoldSeconds",
+          "Kind": "Number",
+          "Label": "kweebecnightmare.form.team.domination_point_hold_seconds",
+          "Hint": "kweebecnightmare.form.team.domination_point_hold_seconds.hint",
+          "Min": 0,
+          "Max": 300
+        },
+        {
+          "Path": "DominationAccrualPerSecond",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.team.domination_accrual_per_second",
+          "Hint": "kweebecnightmare.form.team.domination_accrual_per_second.hint",
+          "Min": 0,
+          "Max": 1000
+        },
+        {
+          "Path": "DominationPointRadius",
+          "Kind": "Number",
+          "Label": "kweebecnightmare.form.team.domination_point_radius",
+          "Hint": "kweebecnightmare.form.team.domination_point_radius.hint",
+          "Min": 0.5,
+          "Max": 100
+        },
+        {
+          "Path": "DominationContestRule",
+          "Kind": "Choice",
+          "Label": "kweebecnightmare.form.team.domination_contest_rule",
+          "Hint": "kweebecnightmare.form.team.domination_contest_rule.hint",
+          "Choices": [
+            {
+              "Value": "ANY_PRESENCE",
+              "Label": "kweebecnightmare.form.team.domination_contest_rule.any_presence"
+            },
+            {
+              "Value": "MAJORITY",
+              "Label": "kweebecnightmare.form.team.domination_contest_rule.majority"
+            }
+          ]
+        },
+        {
+          "Path": "DominationCaptureNeutralizes",
+          "Kind": "Switch",
+          "Label": "kweebecnightmare.form.team.domination_capture_neutralizes",
+          "Hint": "kweebecnightmare.form.team.domination_capture_neutralizes.hint"
+        },
+        {
+          "Path": "DominationRespawnDelaySeconds",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.team.domination_respawn_delay_seconds",
+          "Hint": "kweebecnightmare.form.team.domination_respawn_delay_seconds.hint",
+          "Min": 0,
+          "Max": 120
+        }
+      ]
+    }
+  ]
+}

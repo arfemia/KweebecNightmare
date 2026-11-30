@@ -1,0 +1,145 @@
+{
+  "$Comment": "Kweebec Nightmare's shrines and moonblooms screen on the owner menu (/zigadmin): one row per round preset, each opening the shrine count, the relight time, the map markers and the moonbloom supply. Saved into presets.json in the mod's data folder under the preset's id; the next round that starts uses it. Every word is a key of kweebecnightmare.lang.",
+  "Title": "kweebecnightmare.form.shrines.title",
+  "Description": "kweebecnightmare.form.shrines.desc",
+  "Icon": "Weapon_Sword_Iron",
+  "Section": "kweebecnightmare",
+  "Order": 120,
+  "File": "KweebecNightmare/presets.json",
+  "Entries": {},
+  "Sections": [
+    {
+      "Heading": "kweebecnightmare.form.shrines.heading.shrines",
+      "Fields": [
+        {
+          "Path": "ShrineBase",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.shrines.shrine_base",
+          "Hint": "kweebecnightmare.form.shrines.shrine_base.hint",
+          "Min": 0,
+          "Max": 50
+        },
+        {
+          "Path": "ShrinePerPlayer",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.shrines.shrine_per_player",
+          "Hint": "kweebecnightmare.form.shrines.shrine_per_player.hint",
+          "Min": 0,
+          "Max": 20
+        },
+        {
+          "Path": "CaveShrineCount",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.shrines.cave_shrine_count",
+          "Hint": "kweebecnightmare.form.shrines.cave_shrine_count.hint",
+          "Min": 0,
+          "Max": 50
+        },
+        {
+          "Path": "ShrineRelightSeconds",
+          "Kind": "Number",
+          "Label": "kweebecnightmare.form.shrines.shrine_relight_seconds",
+          "Hint": "kweebecnightmare.form.shrines.shrine_relight_seconds.hint",
+          "Min": 0,
+          "Max": 120
+        },
+        {
+          "Path": "ShrineDiscovery",
+          "Kind": "Choice",
+          "Label": "kweebecnightmare.form.shrines.shrine_discovery",
+          "Hint": "kweebecnightmare.form.shrines.shrine_discovery.hint",
+          "Choices": [
+            {
+              "Value": "OFF",
+              "Label": "kweebecnightmare.form.shrines.shrine_discovery.off"
+            },
+            {
+              "Value": "ON_INTERACT",
+              "Label": "kweebecnightmare.form.shrines.shrine_discovery.on_interact"
+            }
+          ]
+        },
+        {
+          "Path": "ShrineDiscoveryVisibility",
+          "Kind": "Choice",
+          "Label": "kweebecnightmare.form.shrines.shrine_discovery_visibility",
+          "Hint": "kweebecnightmare.form.shrines.shrine_discovery_visibility.hint",
+          "Choices": [
+            {
+              "Value": "SELF",
+              "Label": "kweebecnightmare.form.shrines.shrine_discovery_visibility.self"
+            },
+            {
+              "Value": "ALL",
+              "Label": "kweebecnightmare.form.shrines.shrine_discovery_visibility.all"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Heading": "kweebecnightmare.form.shrines.heading.moonblooms",
+      "Note": "kweebecnightmare.form.shrines.note.moonblooms",
+      "Fields": [
+        {
+          "Path": "MoonbloomPerShrine",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.shrines.moonbloom_per_shrine",
+          "Hint": "kweebecnightmare.form.shrines.moonbloom_per_shrine.hint",
+          "Min": 0,
+          "Max": 50
+        },
+        {
+          "Path": "MoonbloomScatter",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.shrines.moonbloom_scatter",
+          "Hint": "kweebecnightmare.form.shrines.moonbloom_scatter.hint",
+          "Min": 0,
+          "Max": 500
+        },
+        {
+          "Path": "MoonbloomRespawnCount",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.shrines.moonbloom_respawn_count",
+          "Hint": "kweebecnightmare.form.shrines.moonbloom_respawn_count.hint",
+          "Min": 0,
+          "Max": 500
+        },
+        {
+          "Path": "MoonbloomRespawnAtSecondsWords",
+          "Kind": "List",
+          "Label": "kweebecnightmare.form.shrines.moonbloom_respawn_at_seconds_words",
+          "Hint": "kweebecnightmare.form.shrines.moonbloom_respawn_at_seconds_words.hint"
+        },
+        {
+          "Path": "CleanseCost",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.shrines.cleanse_cost",
+          "Hint": "kweebecnightmare.form.shrines.cleanse_cost.hint",
+          "Min": 0,
+          "Max": 20
+        },
+        {
+          "Path": "StunDurationMs",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.shrines.stun_duration_ms",
+          "Hint": "kweebecnightmare.form.shrines.stun_duration_ms.hint",
+          "Min": 0,
+          "Max": 60000
+        },
+        {
+          "Path": "ThrowableDamageWords",
+          "Kind": "List",
+          "Label": "kweebecnightmare.form.shrines.throwable_damage_words",
+          "Hint": "kweebecnightmare.form.shrines.throwable_damage_words.hint"
+        },
+        {
+          "Path": "GatherHealthRestoreWords",
+          "Kind": "List",
+          "Label": "kweebecnightmare.form.shrines.gather_health_restore_words",
+          "Hint": "kweebecnightmare.form.shrines.gather_health_restore_words.hint"
+        }
+      ]
+    }
+  ]
+}

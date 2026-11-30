@@ -17,8 +17,8 @@ import com.ziggfreed.kweebec.util.SafeLog;
  * Mirrors {@link PresetConfig}: the jar ships the {@code stalker} baseline (the
  * single hardcoded hunter, see {@link DefaultHunters}); a pack's
  * {@code Server/KweebecNightmare/Hunters/*.json} overlays by id (last-pack-wins, or
- * {@code replace} drops the defaults for that type). The owner layer is not wired
- * this pass.
+ * {@code replace} drops the defaults for that type); the server owner's {@code hunters.json}
+ * lands over both leaf by leaf ({@link KweebecOwnerFile}).
  *
  * <p>{@code AiHunterController} does NOT consume this yet (Phase 2A wires the
  * roster); the config is the data home a {@link com.ziggfreed.kweebec.round.RuleSet}'s
@@ -31,15 +31,17 @@ public final class HunterArchetypeConfig {
 
     private static HunterArchetypeConfig instance;
 
-    /** Effective archetypes by lowercase id (defaults < pack). */
+    /** Effective archetypes by lowercase id (defaults < pack < owner), rebuilt from {@link #assets} after every read. */
     private final ConcurrentHashMap<String, HunterArchetypeAsset> archetypes = new ConcurrentHashMap<>();
 
-    /** Cached pack layer (already-decoded archetypes handed in by the asset load handler). */
-    @Nullable private Map<String, HunterArchetypeAsset> packLayer = null;
-    private boolean packReplace = false;
+    /** The {@code defaults < pack < owner} fold of the archetype ASSETS; the owner form edits this one. */
+    private final KweebecAssetStore<HunterArchetypeAsset> assets = new KweebecAssetStore<>();
+    private final KweebecOwnerFile<HunterArchetypeAsset> owner = new KweebecOwnerFile<>("hunters.json", "hunter",
+            HunterArchetypeAsset.class, HunterArchetypeAsset.CODEC, assets, this::refold);
 
     private HunterArchetypeConfig() {
-        loadDefaults();
+        loadDefaults(false);
+        refold();
     }
 
     @Nonnull
@@ -52,43 +54,48 @@ public final class HunterArchetypeConfig {
 
     // ==================== defaults ====================
 
-    private synchronized void loadDefaults() {
-        archetypes.clear();
-        for (HunterArchetypeAsset a : DefaultHunters.all()) {
-            archetypes.put(a.getId().toLowerCase(Locale.ROOT), a);
+    /** Seed the jar floor of the fold, or leave it empty when a pack declares {@code replace}. */
+    private void loadDefaults(boolean replace) {
+        Map<String, HunterArchetypeAsset> floor = new LinkedHashMap<>();
+        if (!replace) {
+            for (HunterArchetypeAsset a : DefaultHunters.all()) {
+                floor.put(a.getId().toLowerCase(Locale.ROOT), a);
+            }
         }
+        assets.loadDefaults(floor);
     }
 
     // ==================== pack layer ====================
 
     /**
-     * Entry point for {@code KweebecAssetRegistrar}'s hunter-load listener. The
-     * handler hands in each pack {@link HunterArchetypeAsset} keyed by lowercase id
-     * (decoded by the engine via the shared {@code HunterArchetypeAsset.CODEC}).
+     * Entry point for {@code KweebecAssetRegistrar}'s hunter-load listener. The handler hands in each pack
+     * {@link HunterArchetypeAsset} keyed by lowercase id (decoded by the engine via the shared
+     * {@code HunterArchetypeAsset.CODEC}); the server owner's {@code hunters.json} is read over them leaf by leaf
+     * ({@link KweebecOwnerFile}).
      *
      * @param layer   decoded archetypes by lowercase id
      * @param replace {@code true} to drop the jar defaults for the hunters type
      */
     public synchronized void mergePackLayer(@Nonnull Map<String, HunterArchetypeAsset> layer, boolean replace) {
-        this.packLayer = layer;
-        this.packReplace = replace;
-        applyPackLayer();
+        loadDefaults(replace);
+        owner.mergePackLayer(layer);
         SafeLog.info("[Kweebec][AssetPacks] Hunter layer applied (" + layer.size()
                 + " entries, mode=" + (replace ? "replace" : "add") + ") - "
                 + archetypes.size() + " effective");
     }
 
-    private synchronized void applyPackLayer() {
+    /** The owner file this config's form writes (registered once at setup). */
+    @Nonnull
+    public KweebecOwnerFile<HunterArchetypeAsset> owner() {
+        return owner;
+    }
+
+    private synchronized void refold() {
         Map<String, HunterArchetypeAsset> eff = new LinkedHashMap<>();
-        // (a) jar defaults floor, unless the pack declares replace.
-        if (!packReplace) {
-            for (HunterArchetypeAsset a : DefaultHunters.all()) {
-                eff.put(a.getId().toLowerCase(Locale.ROOT), a);
+        for (Map.Entry<String, HunterArchetypeAsset> entry : assets.all().entrySet()) {
+            if (entry.getValue() != null) {
+                eff.put(entry.getKey().toLowerCase(Locale.ROOT), entry.getValue());
             }
-        }
-        // (b) pack layer overlays by id.
-        if (packLayer != null) {
-            eff.putAll(packLayer);
         }
         archetypes.clear();
         archetypes.putAll(eff);
