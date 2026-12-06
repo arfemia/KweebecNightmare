@@ -26,7 +26,7 @@ A round runs on Nightmare. For an easier night type `/kweebec start amateur`, an
 
 ## Install
 
-Place the jar in your server's `Mods/` folder with [Ziggfreed's CommonLib](https://www.curseforge.com/hytale/mods/ziggfreeds-commonlib) (3.0.0 or newer). CommonLib is the only other mod it needs, so Perfect Utils can go if nothing else on your server uses it. It needs a Hytale Update 7 server. On Update 6, use 1.2.1.
+Place the jar in your server's `Mods/` folder with [Ziggfreed's CommonLib](https://www.curseforge.com/hytale/mods/ziggfreeds-commonlib) (3.0.0 or newer). CommonLib is the only other mod it needs, so Perfect Utils can go if nothing else on your server uses it. It needs a Hytale Update 8 (0.8.x) server and won't load on Update 7. A server still on Update 7 stays on 1.3.1.
 
 Every player can use the `/kweebec` commands by default. If you grant permissions by hand, grant `ziggfreed.kweebecnightmare.command.kweebec.*`. The admin commands need `kweebecnightmare.admin`, which operators have.
 

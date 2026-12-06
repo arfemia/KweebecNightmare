@@ -24,7 +24,7 @@ Kweebec Nightmare runs the minigame on its own; [MMO Skill Tree](https://www.cur
 
 ## Install
 
-Drop `KweebecNightmare-<version>.jar` into your server `Mods/` folder, along with its one required companion mod, **Ziggfreed's CommonLib** (3.0.0 or newer, which the server loads first). Requires a Hytale Update 7 (0.7.x) server.
+Drop `KweebecNightmare-<version>.jar` into your server `Mods/` folder, along with its one required companion mod, **Ziggfreed's CommonLib** (3.0.0 or newer, which the server loads first). Requires a Hytale Update 8 (0.8.x) server; this build won't load on Update 7.
 
 ## Build from source
 
