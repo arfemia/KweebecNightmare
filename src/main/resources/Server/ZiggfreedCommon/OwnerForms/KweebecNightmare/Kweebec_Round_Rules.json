@@ -1,0 +1,121 @@
+{
+  "$Comment": "Kweebec Nightmare's round rules on the owner menu (/zigadmin): one row per round preset (Amateur, Nightmare, Hardcore and the rest), each opening party size, gear, downs, the round timer and the way out. Every setting is saved straight into presets.json in the mod's data folder under the preset's id, beside the value the packs give it, and the next round that starts uses it; a round already running keeps the numbers it started with. Reset takes yours back out. A box left empty uses the mod's built-in value. Every word is a key of kweebecnightmare.lang.",
+  "Title": "kweebecnightmare.form.rules.title",
+  "Description": "kweebecnightmare.form.rules.desc",
+  "Icon": "Weapon_Sword_Iron",
+  "Section": "kweebecnightmare",
+  "Order": 100,
+  "File": "KweebecNightmare/presets.json",
+  "Entries": {},
+  "Sections": [
+    {
+      "Heading": "kweebecnightmare.form.rules.heading.players",
+      "Fields": [
+        {
+          "Path": "MinParty",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.rules.min_party",
+          "Hint": "kweebecnightmare.form.rules.min_party.hint",
+          "Min": 1,
+          "Max": 50
+        },
+        {
+          "Path": "MaxParty",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.rules.max_party",
+          "Hint": "kweebecnightmare.form.rules.max_party.hint",
+          "Min": 1,
+          "Max": 50
+        },
+        {
+          "Path": "InventoryMode",
+          "Kind": "Choice",
+          "Label": "kweebecnightmare.form.rules.inventory_mode",
+          "Hint": "kweebecnightmare.form.rules.inventory_mode.hint",
+          "Choices": [
+            {
+              "Value": "KEEP",
+              "Label": "kweebecnightmare.form.rules.inventory_mode.keep"
+            },
+            {
+              "Value": "PRESERVE_AND_STRIP",
+              "Label": "kweebecnightmare.form.rules.inventory_mode.preserve_and_strip"
+            }
+          ]
+        },
+        {
+          "Path": "MaxDowns",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.rules.max_downs",
+          "Hint": "kweebecnightmare.form.rules.max_downs.hint",
+          "Min": 0,
+          "Max": 20
+        },
+        {
+          "Path": "BleedOutSeconds",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.rules.bleed_out_seconds",
+          "Hint": "kweebecnightmare.form.rules.bleed_out_seconds.hint",
+          "Min": 1,
+          "Max": 600
+        }
+      ]
+    },
+    {
+      "Heading": "kweebecnightmare.form.rules.heading.timing",
+      "Fields": [
+        {
+          "Path": "PrepSeconds",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.rules.prep_seconds",
+          "Hint": "kweebecnightmare.form.rules.prep_seconds.hint",
+          "Min": 0,
+          "Max": 600
+        },
+        {
+          "Path": "RoundCapSeconds",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.rules.round_cap_seconds",
+          "Hint": "kweebecnightmare.form.rules.round_cap_seconds.hint",
+          "Min": 30,
+          "Max": 7200
+        }
+      ]
+    },
+    {
+      "Heading": "kweebecnightmare.form.rules.heading.exit",
+      "Fields": [
+        {
+          "Path": "ExtractionMode",
+          "Kind": "Choice",
+          "Label": "kweebecnightmare.form.rules.extraction_mode",
+          "Hint": "kweebecnightmare.form.rules.extraction_mode.hint",
+          "Choices": [
+            {
+              "Value": "EVERYONE",
+              "Label": "kweebecnightmare.form.rules.extraction_mode.everyone"
+            },
+            {
+              "Value": "ALL_MOBILE",
+              "Label": "kweebecnightmare.form.rules.extraction_mode.all_mobile"
+            }
+          ]
+        },
+        {
+          "Path": "ExtractionHoldSeconds",
+          "Kind": "Number",
+          "Label": "kweebecnightmare.form.rules.extraction_hold_seconds",
+          "Hint": "kweebecnightmare.form.rules.extraction_hold_seconds.hint",
+          "Min": 0,
+          "Max": 120
+        },
+        {
+          "Path": "ExitMarker",
+          "Kind": "Switch",
+          "Label": "kweebecnightmare.form.rules.exit_marker",
+          "Hint": "kweebecnightmare.form.rules.exit_marker.hint"
+        }
+      ]
+    }
+  ]
+}

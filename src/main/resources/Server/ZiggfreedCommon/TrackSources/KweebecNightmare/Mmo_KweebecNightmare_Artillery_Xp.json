@@ -9,8 +9,10 @@
     "something else. A tag: row ties the hit to the Hit tag each burst carries (the thrown item's own",
     "id) instead of to whatever is in hand, so every hit the burst lands trains Artillery and takes",
     "Artillery's damage bonuses. A tag: row is checked before cause: rows, so the Emberbloom's Fire",
-    "and the Gustbloom's Wind pay Artillery and never a school's row. The value is the XP each hit",
-    "pays. Each row names its burst's Hit tag, so keep the two spelled alike."
+    "and the Gustbloom's Wind pay Artillery and never a school's row. A row routes the hit: any value",
+    "above 0 sends it to Artillery, which pays 1 XP a point of the damage it deals, held at the health",
+    "the creature had left, as every weapon hit does; a row of 0 sends it nowhere. Each row names its",
+    "burst's Hit tag, so keep the two spelled alike."
   ],
   "Requires": {
     "Factors": [

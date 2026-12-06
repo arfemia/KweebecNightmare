@@ -1,0 +1,55 @@
+{
+  "$Comment": "Kweebec Nightmare's Grove throwables screen on the owner menu (/zigadmin): one row per extra bloom (Gustbloom, Mirebloom and any a pack adds), each opening whether it grows, how many and from which corruption tier. Saved into throwables.json in the mod's data folder under the bloom's id; the next round that starts uses it. Every word is a key of kweebecnightmare.lang.",
+  "Title": "kweebecnightmare.form.throwable.title",
+  "Description": "kweebecnightmare.form.throwable.desc",
+  "Icon": "Weapon_Sword_Iron",
+  "Section": "kweebecnightmare",
+  "Order": 170,
+  "File": "KweebecNightmare/throwables.json",
+  "Entries": {
+    "Name": "NameKey"
+  },
+  "Sections": [
+    {
+      "Heading": "kweebecnightmare.form.throwable.heading.grow",
+      "Fields": [
+        {
+          "Path": "Enabled",
+          "Kind": "Switch",
+          "Label": "kweebecnightmare.form.throwable.enabled",
+          "Hint": "kweebecnightmare.form.throwable.enabled.hint"
+        },
+        {
+          "Path": "PerShrineCount",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.throwable.per_shrine_count",
+          "Hint": "kweebecnightmare.form.throwable.per_shrine_count.hint",
+          "Min": 0,
+          "Max": 50
+        },
+        {
+          "Path": "ScatterCount",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.throwable.scatter_count",
+          "Hint": "kweebecnightmare.form.throwable.scatter_count.hint",
+          "Min": 0,
+          "Max": 200
+        },
+        {
+          "Path": "RespawnWithWaves",
+          "Kind": "Switch",
+          "Label": "kweebecnightmare.form.throwable.respawn_with_waves",
+          "Hint": "kweebecnightmare.form.throwable.respawn_with_waves.hint"
+        },
+        {
+          "Path": "MinCorruptionTier",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.throwable.min_corruption_tier",
+          "Hint": "kweebecnightmare.form.throwable.min_corruption_tier.hint",
+          "Min": 0,
+          "Max": 20
+        }
+      ]
+    }
+  ]
+}

@@ -22,12 +22,14 @@ A round runs on Nightmare. For an easier night type `/kweebec start amateur`, an
 - Perpetual midnight, thickening fog, a heartbeat that quickens as the hunter closes in, and whispers in the trees.
 - Collect your spoils when a round ends. Win well and you earn better loot.
 - Plays in nine languages: English, German, Spanish, French, Hungarian, Italian, Brazilian Portuguese, Russian and Turkish.
-- With [MMO Skill Tree](https://www.curseforge.com/hytale/mods/mmo-skill-tree) installed, thrown blooms train Artillery.
+- With [MMO Skill Tree](https://www.curseforge.com/hytale/mods/mmo-skill-tree) 2.0 installed, every burst of an Emberbloom, Gustbloom or Moonbloom trains Artillery.
 
 ## Install
 
-Place the jar in your server's `Mods/` folder with [Ziggfreed's CommonLib](https://www.curseforge.com/hytale/mods/ziggfreeds-commonlib) (2.5.0 or newer). It needs a Hytale Update 7 server. On Update 6, use 1.2.1.
+Place the jar in your server's `Mods/` folder with [Ziggfreed's CommonLib](https://www.curseforge.com/hytale/mods/ziggfreeds-commonlib) (3.0.0 or newer). CommonLib is the only other mod it needs, so Perfect Utils can go if nothing else on your server uses it. It needs a Hytale Update 7 server. On Update 6, use 1.2.1.
 
 Every player can use the `/kweebec` commands by default. If you grant permissions by hand, grant `ziggfreed.kweebecnightmare.command.kweebec.*`. The admin commands need `kweebecnightmare.admin`, which operators have.
 
 Patch notes for every version are on [GitHub](https://github.com/arfemia/KweebecNightmare/tree/main/patch-notes).
+
+Made by Ziggfreed, by [Wintergreen Solutions LLC](https://wintergreen-solutions.com).

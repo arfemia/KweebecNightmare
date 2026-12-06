@@ -1,0 +1,137 @@
+{
+  "$Comment": "Kweebec Nightmare's Hunters screen on the owner menu (/zigadmin): one row per hunter kind (Stalker, Lunger, Spitter, Ambusher and any a pack adds), each opening how many come at once, how often it is picked, the corruption it joins at, what a hit costs a player and how it enrages. Saved into hunters.json in the mod's data folder under the hunter's id; the next round that starts uses it. The role a hunter plays and its speed steps are written in its file, not here. Every word is a key of kweebecnightmare.lang.",
+  "Title": "kweebecnightmare.form.hunter.title",
+  "Description": "kweebecnightmare.form.hunter.desc",
+  "Icon": "Weapon_Sword_Iron",
+  "Section": "kweebecnightmare",
+  "Order": 150,
+  "File": "KweebecNightmare/hunters.json",
+  "Entries": {},
+  "Sections": [
+    {
+      "Heading": "kweebecnightmare.form.hunter.heading.roster",
+      "Fields": [
+        {
+          "Path": "Count",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.hunter.count",
+          "Hint": "kweebecnightmare.form.hunter.count.hint",
+          "Min": 1,
+          "Max": 20
+        },
+        {
+          "Path": "Weight",
+          "Kind": "Number",
+          "Label": "kweebecnightmare.form.hunter.weight",
+          "Hint": "kweebecnightmare.form.hunter.weight.hint",
+          "Min": 0,
+          "Max": 100
+        },
+        {
+          "Path": "SpawnTier",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.hunter.spawn_tier",
+          "Hint": "kweebecnightmare.form.hunter.spawn_tier.hint",
+          "Min": 0,
+          "Max": 20
+        }
+      ]
+    },
+    {
+      "Heading": "kweebecnightmare.form.hunter.heading.hit",
+      "Note": "kweebecnightmare.form.hunter.note.hit",
+      "Fields": [
+        {
+          "Path": "OnHitSlowEffectId",
+          "Kind": "Text",
+          "Label": "kweebecnightmare.form.hunter.on_hit_slow_effect_id",
+          "Hint": "kweebecnightmare.form.hunter.on_hit_slow_effect_id.hint"
+        },
+        {
+          "Path": "OnHitSlowSeconds",
+          "Kind": "Number",
+          "Label": "kweebecnightmare.form.hunter.on_hit_slow_seconds",
+          "Hint": "kweebecnightmare.form.hunter.on_hit_slow_seconds.hint",
+          "Min": 0,
+          "Max": 60
+        },
+        {
+          "Path": "OnHitDamageMult",
+          "Kind": "Number",
+          "Label": "kweebecnightmare.form.hunter.on_hit_damage_mult",
+          "Hint": "kweebecnightmare.form.hunter.on_hit_damage_mult.hint",
+          "Min": 0,
+          "Max": 20
+        },
+        {
+          "Path": "OnHitDamageFlat",
+          "Kind": "Number",
+          "Label": "kweebecnightmare.form.hunter.on_hit_damage_flat",
+          "Hint": "kweebecnightmare.form.hunter.on_hit_damage_flat.hint",
+          "Min": 0,
+          "Max": 1000
+        },
+        {
+          "Path": "OnHitStackCap",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.hunter.on_hit_stack_cap",
+          "Hint": "kweebecnightmare.form.hunter.on_hit_stack_cap.hint",
+          "Min": 0,
+          "Max": 20
+        },
+        {
+          "Path": "OnHitStackWindowSeconds",
+          "Kind": "Number",
+          "Label": "kweebecnightmare.form.hunter.on_hit_stack_window_seconds",
+          "Hint": "kweebecnightmare.form.hunter.on_hit_stack_window_seconds.hint",
+          "Min": 0,
+          "Max": 60
+        }
+      ]
+    },
+    {
+      "Heading": "kweebecnightmare.form.hunter.heading.enrage",
+      "Note": "kweebecnightmare.form.hunter.note.enrage",
+      "Fields": [
+        {
+          "Path": "EnrageAfterSeconds",
+          "Kind": "Number",
+          "Label": "kweebecnightmare.form.hunter.enrage_after_seconds",
+          "Hint": "kweebecnightmare.form.hunter.enrage_after_seconds.hint",
+          "Min": 0,
+          "Max": 3600
+        },
+        {
+          "Path": "EnrageSpeedMult",
+          "Kind": "Number",
+          "Label": "kweebecnightmare.form.hunter.enrage_speed_mult",
+          "Hint": "kweebecnightmare.form.hunter.enrage_speed_mult.hint",
+          "Min": 0,
+          "Max": 20
+        },
+        {
+          "Path": "EnrageDamageMult",
+          "Kind": "Number",
+          "Label": "kweebecnightmare.form.hunter.enrage_damage_mult",
+          "Hint": "kweebecnightmare.form.hunter.enrage_damage_mult.hint",
+          "Min": 0,
+          "Max": 20
+        },
+        {
+          "Path": "EnrageDurationSeconds",
+          "Kind": "Number",
+          "Label": "kweebecnightmare.form.hunter.enrage_duration_seconds",
+          "Hint": "kweebecnightmare.form.hunter.enrage_duration_seconds.hint",
+          "Min": 0,
+          "Max": 600
+        },
+        {
+          "Path": "EnrageSoundId",
+          "Kind": "Text",
+          "Label": "kweebecnightmare.form.hunter.enrage_sound_id",
+          "Hint": "kweebecnightmare.form.hunter.enrage_sound_id.hint"
+        }
+      ]
+    }
+  ]
+}

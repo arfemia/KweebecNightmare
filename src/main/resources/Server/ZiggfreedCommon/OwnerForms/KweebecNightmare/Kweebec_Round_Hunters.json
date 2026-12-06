@@ -1,0 +1,114 @@
+{
+  "$Comment": "Kweebec Nightmare's hunters screen on the owner menu (/zigadmin): one row per round preset, each opening how many hunters chase, how fast they grow, which hunter kind a preset calls for, the mutators it stacks and the Warden boss. Saved into presets.json in the mod's data folder under the preset's id; the next round that starts uses it. Every word is a key of kweebecnightmare.lang.",
+  "Title": "kweebecnightmare.form.hunters.title",
+  "Description": "kweebecnightmare.form.hunters.desc",
+  "Icon": "Weapon_Sword_Iron",
+  "Section": "kweebecnightmare",
+  "Order": 110,
+  "File": "KweebecNightmare/presets.json",
+  "Entries": {},
+  "Sections": [
+    {
+      "Heading": "kweebecnightmare.form.hunters.heading.hunters",
+      "Fields": [
+        {
+          "Path": "HunterCount",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.hunters.hunter_count",
+          "Hint": "kweebecnightmare.form.hunters.hunter_count.hint",
+          "Min": 0,
+          "Max": 50
+        },
+        {
+          "Path": "MaxHunters",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.hunters.max_hunters",
+          "Hint": "kweebecnightmare.form.hunters.max_hunters.hint",
+          "Min": 1,
+          "Max": 100
+        },
+        {
+          "Path": "HunterSpeedBase",
+          "Kind": "Number",
+          "Label": "kweebecnightmare.form.hunters.hunter_speed_base",
+          "Hint": "kweebecnightmare.form.hunters.hunter_speed_base.hint",
+          "Min": 0.1,
+          "Max": 5
+        },
+        {
+          "Path": "HunterSpeedMax",
+          "Kind": "Number",
+          "Label": "kweebecnightmare.form.hunters.hunter_speed_max",
+          "Hint": "kweebecnightmare.form.hunters.hunter_speed_max.hint",
+          "Min": 0.1,
+          "Max": 5
+        },
+        {
+          "Path": "HunterArchetype",
+          "Kind": "Text",
+          "Label": "kweebecnightmare.form.hunters.hunter_archetype",
+          "Hint": "kweebecnightmare.form.hunters.hunter_archetype.hint"
+        },
+        {
+          "Path": "Mutators",
+          "Kind": "List",
+          "Label": "kweebecnightmare.form.hunters.mutators",
+          "Hint": "kweebecnightmare.form.hunters.mutators.hint"
+        }
+      ]
+    },
+    {
+      "Heading": "kweebecnightmare.form.hunters.heading.corruption",
+      "Fields": [
+        {
+          "Path": "CorruptionPerSecond",
+          "Kind": "Number",
+          "Label": "kweebecnightmare.form.hunters.corruption_per_second",
+          "Hint": "kweebecnightmare.form.hunters.corruption_per_second.hint",
+          "Min": 0,
+          "Max": 1
+        },
+        {
+          "Path": "CorruptionPerShrine",
+          "Kind": "Number",
+          "Label": "kweebecnightmare.form.hunters.corruption_per_shrine",
+          "Hint": "kweebecnightmare.form.hunters.corruption_per_shrine.hint",
+          "Min": 0,
+          "Max": 1
+        }
+      ]
+    },
+    {
+      "Heading": "kweebecnightmare.form.hunters.heading.boss",
+      "Note": "kweebecnightmare.form.hunters.note.boss",
+      "Fields": [
+        {
+          "Path": "BossEnabled",
+          "Kind": "Switch",
+          "Label": "kweebecnightmare.form.hunters.boss_enabled",
+          "Hint": "kweebecnightmare.form.hunters.boss_enabled.hint"
+        },
+        {
+          "Path": "BossBarsGate",
+          "Kind": "Switch",
+          "Label": "kweebecnightmare.form.hunters.boss_bars_gate",
+          "Hint": "kweebecnightmare.form.hunters.boss_bars_gate.hint"
+        },
+        {
+          "Path": "BossMarker",
+          "Kind": "Switch",
+          "Label": "kweebecnightmare.form.hunters.boss_marker",
+          "Hint": "kweebecnightmare.form.hunters.boss_marker.hint"
+        },
+        {
+          "Path": "BossHealthMultiplier",
+          "Kind": "Number",
+          "Label": "kweebecnightmare.form.hunters.boss_health_multiplier",
+          "Hint": "kweebecnightmare.form.hunters.boss_health_multiplier.hint",
+          "Min": 0.1,
+          "Max": 100
+        }
+      ]
+    }
+  ]
+}

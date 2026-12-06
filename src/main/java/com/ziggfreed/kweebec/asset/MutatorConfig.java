@@ -9,6 +9,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
+import com.ziggfreed.common.owner.OwnerAssetFile;
 import com.ziggfreed.kweebec.util.SafeLog;
 
 /**
@@ -16,7 +17,8 @@ import com.ziggfreed.kweebec.util.SafeLog;
  * {@link HunterArchetypeConfig}: the jar ships the baseline mutators (see
  * {@link DefaultMutators}); a pack's {@code Server/KweebecNightmare/Mutators/*.json}
  * overlays by id (last-pack-wins, or {@code replace} drops the defaults for that
- * type). The owner layer is not wired this pass.
+ * type); the server owner's {@code mutators.json} lands over both leaf by leaf
+ * ({@link OwnerAssetFile}).
  *
  * <p>A {@link RoundPresetAsset}'s authored {@code Mutators} ids resolve against this
  * config in {@link PresetConfig#resolve(String)}, which stacks each one's additive
@@ -27,15 +29,17 @@ public final class MutatorConfig {
 
     private static MutatorConfig instance;
 
-    /** Effective mutators by lowercase id (defaults < pack). */
+    /** Effective mutators by lowercase id (defaults < pack < owner), rebuilt from {@link #assets} after every read. */
     private final ConcurrentHashMap<String, MutatorAsset> mutators = new ConcurrentHashMap<>();
 
-    /** Cached pack layer (already-decoded mutators handed in by the asset load handler). */
-    @Nullable private Map<String, MutatorAsset> packLayer = null;
-    private boolean packReplace = false;
+    /** The {@code defaults < pack < owner} fold of the mutator ASSETS; the owner form edits this one. */
+    private final OwnerAssetFile.Fold<MutatorAsset> assets = new OwnerAssetFile.Fold<>();
+    private final OwnerAssetFile<MutatorAsset> owner = new OwnerAssetFile<>(KweebecOwnerMenu.FOLDER,
+            "mutators.json", "mutator", MutatorAsset.class, MutatorAsset.CODEC, assets, this::refold);
 
     private MutatorConfig() {
-        loadDefaults();
+        loadDefaults(false);
+        refold();
     }
 
     @Nonnull
@@ -48,43 +52,47 @@ public final class MutatorConfig {
 
     // ==================== defaults ====================
 
-    private synchronized void loadDefaults() {
-        mutators.clear();
-        for (MutatorAsset a : DefaultMutators.all()) {
-            mutators.put(a.getId().toLowerCase(Locale.ROOT), a);
+    /** Seed the jar floor of the fold, or leave it empty when a pack declares {@code replace}. */
+    private void loadDefaults(boolean replace) {
+        Map<String, MutatorAsset> floor = new LinkedHashMap<>();
+        if (!replace) {
+            for (MutatorAsset a : DefaultMutators.all()) {
+                floor.put(a.getId().toLowerCase(Locale.ROOT), a);
+            }
         }
+        assets.loadDefaults(floor);
     }
 
     // ==================== pack layer ====================
 
     /**
-     * Entry point for {@code KweebecAssetRegistrar}'s mutator-load listener. The
-     * handler hands in each pack {@link MutatorAsset} keyed by lowercase id (decoded
-     * by the engine via the shared {@code MutatorAsset.CODEC}).
+     * Entry point for {@code KweebecAssetRegistrar}'s mutator-load listener. The handler hands in each pack
+     * {@link MutatorAsset} keyed by lowercase id (decoded by the engine via the shared {@code MutatorAsset.CODEC});
+     * the server owner's {@code mutators.json} is read over them leaf by leaf ({@link OwnerAssetFile}).
      *
      * @param layer   decoded mutators by lowercase id
      * @param replace {@code true} to drop the jar defaults for the mutators type
      */
     public synchronized void mergePackLayer(@Nonnull Map<String, MutatorAsset> layer, boolean replace) {
-        this.packLayer = layer;
-        this.packReplace = replace;
-        applyPackLayer();
+        loadDefaults(replace);
+        owner.mergePackLayer(layer);
         SafeLog.info("[Kweebec][AssetPacks] Mutator layer applied (" + layer.size()
                 + " entries, mode=" + (replace ? "replace" : "add") + ") - "
                 + mutators.size() + " effective");
     }
 
-    private synchronized void applyPackLayer() {
+    /** The owner file this config's form writes (registered once at setup). */
+    @Nonnull
+    public OwnerAssetFile<MutatorAsset> owner() {
+        return owner;
+    }
+
+    private synchronized void refold() {
         Map<String, MutatorAsset> eff = new LinkedHashMap<>();
-        // (a) jar defaults floor, unless the pack declares replace.
-        if (!packReplace) {
-            for (MutatorAsset a : DefaultMutators.all()) {
-                eff.put(a.getId().toLowerCase(Locale.ROOT), a);
+        for (Map.Entry<String, MutatorAsset> entry : assets.all().entrySet()) {
+            if (entry.getValue() != null) {
+                eff.put(entry.getKey().toLowerCase(Locale.ROOT), entry.getValue());
             }
-        }
-        // (b) pack layer overlays by id.
-        if (packLayer != null) {
-            eff.putAll(packLayer);
         }
         mutators.clear();
         mutators.putAll(eff);

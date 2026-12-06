@@ -23,8 +23,9 @@ import com.ziggfreed.kweebec.util.SafeLog;
  *   <li><b>defaults + pack</b> - the presets ARE {@code Server/KweebecNightmare/Presets/*.json}
  *       (the bundled JSON is the source of truth; no Java-baked defaults), with any external
  *       pack overlaying by id - folded by {@link PresetConfig#mergePackLayer}.</li>
- *   <li><b>owner</b> - a future {@code mods/kweebecnightmare/presets.json} (not wired
- *       this pass); still folded inside {@link PresetConfig}.</li>
+ *   <li><b>owner</b> - {@code presets.json} in the mod's data folder, read leaf by leaf over
+ *       the pack's preset and edited on the Kweebec Nightmare screens of {@code /zigadmin};
+ *       still folded inside {@link PresetConfig}.</li>
  *   <li><b>runtime</b> - THIS facade. {@link #overridePreset(String)} forces a
  *       different preset id for the next round(s); {@link #scaleRuleSet(UnaryOperator)}
  *       post-transforms whatever the lower tiers resolved (e.g. add a hunter, speed

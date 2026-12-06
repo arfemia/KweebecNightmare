@@ -1,0 +1,76 @@
+{
+  "$Comment": "Kweebec Nightmare's Mutators screen on the owner menu (/zigadmin): one row per mutator (Swarm, Relentless, Caverns, Decay, Blitz and any a pack adds), each opening the amounts it adds to or takes from a round preset's numbers. Saved into mutators.json in the mod's data folder under the mutator's id; the next round that starts uses it. Every word is a key of kweebecnightmare.lang.",
+  "Title": "kweebecnightmare.form.mutator.title",
+  "Description": "kweebecnightmare.form.mutator.desc",
+  "Icon": "Weapon_Sword_Iron",
+  "Section": "kweebecnightmare",
+  "Order": 160,
+  "File": "KweebecNightmare/mutators.json",
+  "Entries": {
+    "Name": "NameKey"
+  },
+  "Sections": [
+    {
+      "Heading": "kweebecnightmare.form.mutator.heading.deltas",
+      "Note": "kweebecnightmare.form.mutator.note.deltas",
+      "Fields": [
+        {
+          "Path": "HunterCountDelta",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.mutator.hunter_count_delta",
+          "Hint": "kweebecnightmare.form.mutator.hunter_count_delta.hint",
+          "Min": -20,
+          "Max": 20
+        },
+        {
+          "Path": "HunterSpeedMaxDelta",
+          "Kind": "Signed",
+          "Label": "kweebecnightmare.form.mutator.hunter_speed_max_delta",
+          "Hint": "kweebecnightmare.form.mutator.hunter_speed_max_delta.hint",
+          "Min": -2,
+          "Max": 2
+        },
+        {
+          "Path": "CaveShrineCountDelta",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.mutator.cave_shrine_count_delta",
+          "Hint": "kweebecnightmare.form.mutator.cave_shrine_count_delta.hint",
+          "Min": -20,
+          "Max": 20
+        },
+        {
+          "Path": "CorruptionPerSecondDelta",
+          "Kind": "Signed",
+          "Label": "kweebecnightmare.form.mutator.corruption_per_second_delta",
+          "Hint": "kweebecnightmare.form.mutator.corruption_per_second_delta.hint",
+          "Min": -0.01,
+          "Max": 0.01
+        },
+        {
+          "Path": "ShrineRelightSecondsDelta",
+          "Kind": "Signed",
+          "Label": "kweebecnightmare.form.mutator.shrine_relight_seconds_delta",
+          "Hint": "kweebecnightmare.form.mutator.shrine_relight_seconds_delta.hint",
+          "Min": -30,
+          "Max": 30
+        },
+        {
+          "Path": "RoundCapSecondsDelta",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.mutator.round_cap_seconds_delta",
+          "Hint": "kweebecnightmare.form.mutator.round_cap_seconds_delta.hint",
+          "Min": -3600,
+          "Max": 3600
+        },
+        {
+          "Path": "ShrineBaseDelta",
+          "Kind": "Whole",
+          "Label": "kweebecnightmare.form.mutator.shrine_base_delta",
+          "Hint": "kweebecnightmare.form.mutator.shrine_base_delta.hint",
+          "Min": -20,
+          "Max": 20
+        }
+      ]
+    }
+  ]
+}
