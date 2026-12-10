@@ -4,7 +4,7 @@ A standalone co-op horror minigame for Hytale, set in a Void-blighted Emerald Gr
 
 1-4 player co-op, or solo against the AI.
 
-> **Status: 1.3.0 is the current public build, the Update 7 release, with two achievements and their titles; a server still on Update 6 stays on 1.2.1.** The Chase round ("Relight & Escape") is complete: the Warden fights three phases on the game's own boss bar, the hunters arrive on a schedule and the Heartwood Gate opens on the killing blow, all of it on the game's encounter scripts through Ziggfreed's CommonLib 2.3.0 or newer. The top-down survival mode is next. See [patch notes](patch-notes/) for what is live.
+> **Status: 1.3.2 is the current public build of the 1.x line, the Update 8 release; a server still on Update 7 stays on 1.3.1.** The Chase round ("Relight & Escape") is complete: the Warden fights three phases on the game's own boss bar, the hunters arrive on a schedule and the Heartwood Gate opens on the killing blow, all of it on the game's encounter scripts through Ziggfreed's CommonLib 2.3.0 or newer. The top-down survival mode is next. See [patch notes](patch-notes/) for what is live.
 
 ## The chase loop (Relight & Escape)
 
