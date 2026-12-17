@@ -2,9 +2,11 @@ package com.ziggfreed.kweebec.experience;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -53,12 +55,14 @@ import com.ziggfreed.common.loot.LootEngine;
 import com.ziggfreed.common.loot.LootFactors;
 import com.ziggfreed.common.loot.LootableAsset;
 import com.ziggfreed.common.loot.LootableConfig;
+import com.ziggfreed.common.loot.reward.RewardGrants;
 import com.ziggfreed.common.loot.reward.RewardKinds;
 import com.ziggfreed.common.subject.Subject;
 import com.ziggfreed.common.party.PartyConfig;
 import com.ziggfreed.common.party.PartyService;
 import com.ziggfreed.common.party.PartySettingsConfig;
 import com.ziggfreed.common.party.page.PartyPageDeps;
+import com.ziggfreed.kweebec.KweebecNightmarePlugin;
 import com.ziggfreed.kweebec.api.PlayerScore;
 import com.ziggfreed.kweebec.api.RoundCompletedEvent;
 import com.ziggfreed.kweebec.asset.PresetConfig;
@@ -563,9 +567,11 @@ public final class KweebecExperience {
     }
 
     /**
-     * Claim a player's pending spoils NOW (drain the claim store + grant with the full-inventory guard,
-     * re-queuing anything that still does not fit). Returns {@code true} when everything was delivered.
-     * Shared by the results-page Claim button and the play-menu Claim button.
+     * Claim a player's pending spoils NOW: drain the claim store, grant with the full-inventory guard, and put back
+     * what is still owed ({@link #holdAfterPress}): everything a full bag blocked, and each reward that did not land
+     * because this server has no command its line names, tried again at the next press. A reward that landed is
+     * never put back. Returns {@code true} when everything was delivered, {@code false} when something waits for a
+     * later press. Shared by the results-page Claim button and the play-menu Claim button. World thread only.
      */
     public static boolean claimPending(@Nonnull Ref<EntityStore> ref,
                                        @Nonnull Store<EntityStore> store) {
@@ -578,11 +584,58 @@ public final class KweebecExperience {
         }
         List<InstanceReward> due = pendingRewards.drain(pr.getUuid());
         GrantOutcome outcome = InstanceRewardGranter.grantAll(due, ref, store, KweebecRewardSink.INSTANCE);
-        if (!outcome.pending().isEmpty()) {
-            pendingRewards.queue(pr.getUuid(), outcome.pending()); // still no space -> hold again
-            return false;
+        HeldAfterPress held = holdAfterPress(pendingRewards, pr.getUuid(), outcome);
+        // The console's own WARN already named each missing command for this press, so a reward that waits is INFO;
+        // only what could not be kept is a WARN, one line for the whole press.
+        if (held.owed() > 0) {
+            KweebecNightmarePlugin.LOGGER.atInfo().log("[Kweebec] " + held.owed() + " spoil(s) of " + pr.getUsername()
+                    + " did not land (no command on this server answers to their line), so they wait for the next"
+                    + " Claim press");
         }
-        return true;
+        if (held.lost() > 0) {
+            KweebecNightmarePlugin.LOGGER.atWarning().log("[Kweebec] " + held.lost() + " spoil(s) of "
+                    + pr.getUsername() + " did not land (no command on this server answers to their line) and were"
+                    + " lost: a press keeps each such spoil once, and at most " + RewardGrants.KEPT_MAX_ROWS);
+        }
+        return held.back().isEmpty();
+    }
+
+    /**
+     * What a Claim press put back in the pending store ({@link #holdAfterPress}): {@code back}, every reward a full
+     * bag blocked and then each owed one; {@code owed}, how many of those did not land because their command is
+     * missing; {@code lost}, how many such rewards the press had no room for (a repeat of one already kept, or one
+     * past {@link RewardGrants#KEPT_MAX_ROWS}).
+     */
+    record HeldAfterPress(@Nonnull List<InstanceReward> back, int owed, int lost) {
+
+        HeldAfterPress {
+            back = List.copyOf(back);
+        }
+    }
+
+    /**
+     * Put back in {@code pending} for {@code uuid} what a press that came to {@code outcome} still owes, in one write:
+     * every reward a full bag blocked ({@link GrantOutcome#pending()}), as it always was, then each reward that did
+     * not land because this server has no command its line names ({@link GrantOutcome#unpaid()}), kept by
+     * CommonLib's rule for its own kept Claim: each distinct reward once, at most {@link RewardGrants#KEPT_MAX_ROWS}
+     * of them, in the order the press met them. So a reward whose command stays missing waits once however many
+     * presses and runs come before the command exists, never multiplying. A reward the press handed over is in
+     * neither list, so it is never put back. Writes nothing when nothing is owed.
+     */
+    @Nonnull
+    static HeldAfterPress holdAfterPress(@Nonnull PendingRewardStore pending, @Nonnull UUID uuid,
+                                         @Nonnull GrantOutcome outcome) {
+        Set<InstanceReward> owed = new LinkedHashSet<>();
+        int lost = 0;
+        for (InstanceReward reward : outcome.unpaid()) {
+            if (owed.size() >= RewardGrants.KEPT_MAX_ROWS || !owed.add(reward)) {
+                lost++;
+            }
+        }
+        List<InstanceReward> back = new ArrayList<>(outcome.pending());
+        back.addAll(owed);
+        pending.queue(uuid, back);
+        return new HeldAfterPress(back, owed.size(), lost);
     }
 
     /** Whether the player has unclaimed spoils (drives the play-screen Claim button). */
