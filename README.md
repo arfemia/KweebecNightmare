@@ -4,7 +4,7 @@ A standalone co-op horror minigame for Hytale, set in a Void-blighted Emerald Gr
 
 1-4 player co-op, or solo against the AI.
 
-> **Status: 1.3.0 is the current public build, the Update 7 release, with two achievements and their titles; a server still on Update 6 stays on 1.2.1.** The Chase round ("Relight & Escape") is complete: the Warden fights three phases on the game's own boss bar, the hunters arrive on a schedule and the Heartwood Gate opens on the killing blow, all of it on the game's encounter scripts through Ziggfreed's CommonLib 3.0.0 or newer. The top-down survival mode is next. See [patch notes](patch-notes/) for what is live.
+> **Status: 1.4.0 is the current public build, the Update 8 release, which no longer needs Perfect Utils; a server still on Update 7 stays on 1.3.1.** The Chase round ("Relight & Escape") is complete: the Warden fights three phases on the game's own boss bar, the hunters arrive on a schedule and the Heartwood Gate opens on the killing blow, all of it on the game's encounter scripts through Ziggfreed's CommonLib 3.0.0 or newer. The top-down survival mode is next. See [patch notes](patch-notes/) for what is live.
 
 ## The chase loop (Relight & Escape)
 
@@ -25,6 +25,9 @@ Kweebec Nightmare runs the minigame on its own; [MMO Skill Tree](https://www.cur
 ## Install
 
 Drop `KweebecNightmare-<version>.jar` into your server `Mods/` folder, along with its one required companion mod, **Ziggfreed's CommonLib** (3.0.0 or newer, which the server loads first). Requires a Hytale Update 8 (0.8.x) server; this build won't load on Update 7.
+
+In a singleplayer world that already exists, tick both jars in that world's Mods tab; Hytale leaves a
+newly added mod off there, and a dedicated server does not need the step.
 
 ## Build from source
 
