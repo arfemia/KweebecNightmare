@@ -71,9 +71,17 @@ public final class RoundFeedback {
         return installed ? customHud : null;
     }
 
-    /** Restore the default native HUD and drop the custom HUD (call on exit/round-end). */
-    public static void restoreHud(@Nonnull Store<EntityStore> store, @Nonnull Ref<EntityStore> ref) {
-        CustomHudHelper.restore(store, ref);
+    /**
+     * Restore the default native HUD and drop the round's own HUD, never another mod's (call on exit/round-end).
+     *
+     * @param hud the round's handle for this player ({@code RoundInstance.hud}); null (none was installed, or the
+     *            player already left and had it dropped then) leaves the player alone
+     */
+    public static void restoreHud(@Nonnull Store<EntityStore> store, @Nonnull Ref<EntityStore> ref,
+                                  @Nullable Object hud) {
+        if (hud instanceof CustomUIHud own) {
+            CustomHudHelper.restore(store, ref, own.getKey());
+        }
     }
 
     // --- titles ---

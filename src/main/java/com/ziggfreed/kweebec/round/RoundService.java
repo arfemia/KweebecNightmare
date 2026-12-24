@@ -389,7 +389,7 @@ public final class RoundService {
                 }
                 Ref<EntityStore> ref = pr.getReference();
                 if (ref != null && ref.isValid()) {
-                    RoundFeedback.restoreHud(store, ref);
+                    RoundFeedback.restoreHud(store, ref, round.hud(st.playerId()));
                 }
                 round.removeHud(st.playerId());
             }
@@ -575,14 +575,16 @@ public final class RoundService {
             try {
                 Store<EntityStore> store = world.getEntityStore().getStore();
                 Ref<EntityStore> ref = pr.getReference();
+                // The handle goes with the HUD, so a revive that throws leaves no tick pushing to a dropped HUD.
+                Object hud = round.hud(uuid);
+                round.removeHud(uuid);
                 if (ref != null && ref.isValid()) {
-                    RoundFeedback.restoreHud(store, ref);
+                    RoundFeedback.restoreHud(store, ref, hud);
                     // A swapped model is restored by the PlayerReady catch-all when this player reaches the
                     // overworld (the robust path covering exit / disconnect / relog / crash); not here.
                     // A voluntary leave is not a win, so no full-heal on return.
                     reviveThenExit(world, store, ref, false);
                 }
-                round.removeHud(uuid);
             } catch (Throwable t) {
                 KweebecNightmarePlugin.LOGGER.atWarning().log("[Kweebec] exit failed: " + t.getMessage());
             }
