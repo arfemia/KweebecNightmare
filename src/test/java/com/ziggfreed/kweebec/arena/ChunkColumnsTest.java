@@ -11,6 +11,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 import com.hypixel.hytale.math.util.ChunkUtil;
+import com.ziggfreed.common.world.SurfaceProbe;
 
 /**
  * Which chunk columns a force-load asks the chunk store for. The engine files a block under the chunk
@@ -84,6 +85,16 @@ class ChunkColumnsTest {
         }
         assertEquals((span.maxX() - span.minX() + 1) * (span.maxZ() - span.minZ() + 1), columns.size());
         assertEquals(1, ChunkColumns.around(-0.5, 0.5, 0).columns().size(), "a radius of 0 is one column");
+    }
+
+    /** A section left out reads as air to the surface probe, and a paste writes nothing into it. */
+    @Test
+    void theWokenSectionsHoldEveryBlockTheSurfaceProbeReads() {
+        for (int y = 0; y <= SurfaceProbe.DEFAULT_SCAN_TOP; y++) {
+            int section = column(y);
+            assertTrue(section >= ChunkColumns.LOWEST_SECTION && section <= ChunkColumns.HIGHEST_SECTION,
+                    "block y " + y + " lies in section " + section + ", which no force-load wakes");
+        }
     }
 
     /** The column the engine files a block under, worked out apart from the code under test. */

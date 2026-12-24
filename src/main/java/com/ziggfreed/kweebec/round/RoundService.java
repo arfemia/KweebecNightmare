@@ -418,13 +418,19 @@ public final class RoundService {
         try {
             Store<EntityStore> store = world.getEntityStore().getStore();
             for (PlayerRoundState st : round.playerStates()) {
-                PlayerRef pr = Universe.get().getPlayer(st.playerId());
-                if (pr == null) {
-                    continue;
-                }
-                Ref<EntityStore> ref = pr.getReference();
-                if (ref != null && ref.isValid()) {
-                    reviveThenExit(world, store, ref, fullHeal);
+                // One player's failed exit never keeps the others in the instance.
+                try {
+                    PlayerRef pr = Universe.get().getPlayer(st.playerId());
+                    if (pr == null) {
+                        continue;
+                    }
+                    Ref<EntityStore> ref = pr.getReference();
+                    if (ref != null && ref.isValid()) {
+                        reviveThenExit(world, store, ref, fullHeal);
+                    }
+                } catch (Throwable t) {
+                    KweebecNightmarePlugin.LOGGER.atWarning().log(
+                            "[Kweebec] eject failed for " + st.playerId() + ": " + t.getMessage());
                 }
             }
             round.setState(InstanceState.EVICTING);
