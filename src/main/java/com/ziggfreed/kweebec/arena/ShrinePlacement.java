@@ -2,6 +2,7 @@ package com.ziggfreed.kweebec.arena;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 import javax.annotation.Nonnull;
 
@@ -11,7 +12,7 @@ import org.joml.Vector3i;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.component.query.Query;
 import com.hypixel.hytale.server.core.Message;
-import com.hypixel.hytale.server.core.modules.entity.component.FromWorldGen;
+import com.hypixel.hytale.server.core.modules.entity.component.FromPrefabInstance;
 import com.hypixel.hytale.server.core.modules.entity.component.PersistentDisplayName;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.prefab.selection.buffer.impl.IPrefabBuffer;
@@ -32,20 +33,23 @@ import com.ziggfreed.kweebec.util.SafeLog;
  *
  * <p><b>How detection stays super-efficient.</b> Each shrine-host prefab bakes ONE hidden MARKER entity
  * at the shrine (a {@link PersistentDisplayName} carrying the {@link #MARKER_SENTINEL} raw text; see the
- * {@code Shrine_*} prefab {@code entities} arrays). Worldgen auto-tags baked entities with
- * {@link FromWorldGen}, so a SINGLE {@code store.forEachChunk} query over
- * {@code Query.and(FromWorldGen, PersistentDisplayName)} - filtered to the sentinel - yields every shrine
- * position in O(matching entities), no block scan.
+ * {@code Shrine_*} prefab {@code entities} arrays). Worldgen tags every baked entity with
+ * {@link FromPrefabInstance}, which stays on it for life (its sibling {@code FromWorldGen} is stripped as the
+ * entity joins the store, so no query ever finds it). A SINGLE {@code store.forEachChunk} query over
+ * {@code Query.and(FromPrefabInstance, PersistentDisplayName)} - filtered to the sentinel - yields every
+ * shrine position in O(matching entities), no block scan.
  *
- * <p><b>The one catch (handled here): queries see only LOADED chunks</b>, and the Chase instance unloads
- * chunks ({@code IsUnloadingChunks:true}). So we first FORCE-LOAD the play core
- * ({@link #DETECT_RADIUS}) via {@link com.hypixel.hytale.server.core.universe.world.storage.ChunkStore#getChunkReferenceAsync(long, int)}
- * (generates if missing), then query on the world thread once the loads settle. A timeout backstops a
- * slow/hung load.
+ * <p><b>The one catch (handled here): queries see only entities whose chunk SECTION is awake</b>. A generated
+ * column keeps its baked entities parked in its sections until each section is asked for, and the Chase
+ * instance unloads ground no player is near ({@code IsUnloadingChunks:true}). So we first bring in and wake
+ * the play core ({@link #DETECT_RADIUS}) through {@link ColumnLoads} (generates if missing), then query on the
+ * world thread once the load settles. A timeout backstops a slow/hung load; the summary line then reads
+ * {@code ground=incomplete}.
  *
  * <p><b>Degrade-to-deterministic safety.</b> If detection finds nothing (load slow, marker missing), the
- * deficit equals the full target and we place all of them at spaced anchors - the round is ALWAYS winnable
- * and Moonbloom always gets valid positions. Best-effort throughout: every failure path logs and continues.
+ * deficit equals the full target and we paste all of them at spaced anchors. A position is published only for
+ * a paste that landed; a host prefab that does not load, or ground that does not come in, is logged and leaves
+ * the round that many shrines short. Best-effort throughout: every failure path logs and continues.
  *
  * <p>Threading: the force-load is async; all entity/chunk reads and prefab pastes run on the world thread
  * (via {@link World#execute}). Mutates {@link ChaseState} (world-thread only) to publish the resolved
@@ -75,8 +79,11 @@ public final class ShrinePlacement {
     /** Backstop so a slow/hung force-load never blocks the round: detect on whatever loaded after this. */
     private static final long FORCE_LOAD_TIMEOUT_SEC = 8L;
 
-    /** The host prefab pasted to top up a missing surface shrine (carries the baked furnace + marker). */
-    private static final String TOPUP_HOST_PREFAB = "KweebecNightmare/Shrine_Crypt_01";
+    /**
+     * The host prefab pasted to top up a missing surface shrine (carries the baked furnace). Names the FILE
+     * inside the {@code Shrine_Crypt_01} folder: the biome's props take the folder, a runtime load does not.
+     */
+    private static final String TOPUP_HOST_PREFAB = "KweebecNightmare/Shrine_Crypt_01/Shrine_Crypt_01";
 
     private ShrinePlacement() {
     }
@@ -88,7 +95,8 @@ public final class ShrinePlacement {
     public static void detectAndTopUp(@Nonnull RoundInstance round, @Nonnull World world) {
         // A load that cannot start, fails or times out still detects, on whatever is already loaded.
         ColumnLoads.settled(world, "shrine", coreColumns(), FORCE_LOAD_TIMEOUT_SEC)
-                .thenRunAsync(() -> detectAndPlace(round, world), world);
+                .thenAcceptAsync(loaded -> detectAndPlace(round, world, loaded), world)
+                .whenComplete(ColumnLoads.logFailure("shrine"));
     }
 
     /** Every chunk column overlapping the play core: the ground the detection query must see loaded. */
@@ -97,8 +105,11 @@ public final class ShrinePlacement {
         return ChunkColumns.covering(ArenaLayout.SPAWN.x(), ArenaLayout.SPAWN.z(), (int) Math.ceil(DETECT_RADIUS));
     }
 
-    /** World-thread: query the baked shrine markers, top up the deficit, publish positions, plant Moonbloom. */
-    private static void detectAndPlace(@Nonnull RoundInstance round, @Nonnull World world) {
+    /**
+     * World-thread: query the baked shrine markers and paste the deficit, then {@link #publish} once every
+     * paste has landed or failed. {@code coreLoaded} is whether the whole play core was awake for the query.
+     */
+    private static void detectAndPlace(@Nonnull RoundInstance round, @Nonnull World world, boolean coreLoaded) {
         if (round.isResolved()) {
             return;
         }
@@ -107,32 +118,70 @@ public final class ShrinePlacement {
             return;
         }
         try {
-            List<Vector3i> resolved = new ArrayList<>(detectMarkers(world));
+            List<Vector3i> detected = detectMarkers(world);
             int target = ArenaLayout.SURFACE_WORLDGEN_SHRINES;
-            int deficit = Math.max(0, target - resolved.size());
+            int deficit = Math.max(0, target - detected.size());
+            List<Anchor> anchors = List.of();
+            List<CompletableFuture<Boolean>> pastes = new ArrayList<>();
             if (deficit > 0) {
                 IPrefabBuffer host = ArenaBuilder.load(TOPUP_HOST_PREFAB);
-                List<Anchor> topUp = planTopUp(resolved, deficit, round.worldSeed());
-                for (Anchor a : topUp) {
-                    if (host != null) {
-                        ArenaBuilder.paste(world, host, a, true, false); // floor-snapped, additive (like structures)
+                if (host == null) {
+                    SafeLog.warn("[Kweebec] surface shrine top-up skipped, its prefab did not load: " + deficit
+                            + " of " + target + " shrines missing, round=" + round.roundId());
+                } else {
+                    anchors = planTopUp(detected, deficit, round.worldSeed());
+                    for (Anchor a : anchors) {
+                        // Floor-snapped and forced, every cell written as worldgen writes the same host: an
+                        // unforced paste leaves the furnace out wherever a slope or a trunk fills its cells.
+                        pastes.add(ArenaBuilder.paste(world, host, a, true, true));
                     }
-                    resolved.add(new Vector3i((int) Math.floor(a.x()),
-                            (int) Math.floor(ArenaLayout.STAND_Y), (int) Math.floor(a.z())));
                 }
             }
-            chase.setSurfaceShrinePositions(resolved);
-            SafeLog.info("[Kweebec] surface shrines: detected=" + (resolved.size() - deficit)
-                    + " target=" + target + " toppedUp=" + deficit + " round=" + round.roundId());
-
-            // Positions are known: plant the initial Moonbloom supply clustered at the REAL shrines, plus
-            // the initial supply of any ENABLED grove throwable (Gust/Mire; dormant by default).
-            ArenaBuilder.plantMoonbloom(round, world, round.ruleSet().moonbloomPerShrine(),
-                    round.ruleSet().moonbloomScatter(), 0L);
-            ArenaBuilder.plantGroveThrowables(round, world, 0L, false);
+            List<Anchor> planned = anchors;
+            CompletableFuture.allOf(pastes.toArray(new CompletableFuture<?>[0]))
+                    .thenRunAsync(() -> publish(round, world, chase, detected, planned, pastes, coreLoaded), world)
+                    .whenComplete(ColumnLoads.logFailure("shrine top-up"));
         } catch (Throwable t) {
             SafeLog.warn("[Kweebec] shrine detect/top-up failed: " + t.getMessage());
         }
+    }
+
+    /**
+     * World-thread, once every top-up paste has settled: publish the detected shrines and the top-ups that
+     * landed, then plant the initial Moonbloom supply around them. A top-up that did not land is not
+     * published, so no Moonbloom marks its empty spot; with nothing published at all, the planter falls back
+     * to the authored {@link ArenaLayout#WORLDGEN_SHRINE_XZ} spots.
+     */
+    private static void publish(@Nonnull RoundInstance round, @Nonnull World world, @Nonnull ChaseState chase,
+                                @Nonnull List<Vector3i> detected, @Nonnull List<Anchor> planned,
+                                @Nonnull List<CompletableFuture<Boolean>> pastes, boolean coreLoaded) {
+        if (round.isResolved()) {
+            return;
+        }
+        List<Vector3i> resolved = new ArrayList<>(detected);
+        for (int i = 0; i < planned.size(); i++) {
+            if (pastes.get(i).join()) {
+                Anchor a = planned.get(i);
+                resolved.add(new Vector3i((int) Math.floor(a.x()),
+                        (int) Math.floor(ArenaLayout.STAND_Y), (int) Math.floor(a.z())));
+            }
+        }
+        int target = ArenaLayout.SURFACE_WORLDGEN_SHRINES;
+        int toppedUp = resolved.size() - detected.size();
+        chase.setSurfaceShrinePositions(resolved);
+        SafeLog.info("[Kweebec] surface shrines: detected=" + detected.size() + " target=" + target
+                + " toppedUp=" + toppedUp + " ground=" + (coreLoaded ? "ready" : "incomplete")
+                + " round=" + round.roundId());
+        if (toppedUp < planned.size()) {
+            SafeLog.warn("[Kweebec] surface shrine top-up: " + (planned.size() - toppedUp) + " of "
+                    + planned.size() + " pastes did not land, round=" + round.roundId());
+        }
+
+        // Positions are known: plant the initial Moonbloom supply clustered at the REAL shrines, plus
+        // the initial supply of any ENABLED grove throwable (Gust/Mire; dormant by default).
+        ArenaBuilder.plantMoonbloom(round, world, round.ruleSet().moonbloomPerShrine(),
+                round.ruleSet().moonbloomScatter(), 0L);
+        ArenaBuilder.plantGroveThrowables(round, world, 0L, false);
     }
 
     /** One ECS query for the baked shrine markers within the play core; returns their world positions. */
@@ -143,7 +192,7 @@ public final class ShrinePlacement {
         double cx = ArenaLayout.SPAWN.x();
         double cz = ArenaLayout.SPAWN.z();
         Query<EntityStore> query = Query.and(
-                FromWorldGen.getComponentType(), PersistentDisplayName.getComponentType());
+                FromPrefabInstance.getComponentType(), PersistentDisplayName.getComponentType());
         store.forEachChunk(query, (chunk, buffer) -> {
             int n = chunk.size();
             for (int i = 0; i < n; i++) {
