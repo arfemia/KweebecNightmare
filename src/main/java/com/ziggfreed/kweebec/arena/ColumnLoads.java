@@ -14,18 +14,19 @@ import com.ziggfreed.kweebec.KweebecNightmarePlugin;
 import com.ziggfreed.kweebec.util.SafeLog;
 
 /**
- * The one way this mod reads ground no player need be near: force-load the chunk columns the read touches,
- * then act once the load settles. Ziggfreed Common 2.2.0's {@code SurfaceProbe} and {@code SpawnPlacement}
- * read only chunk sections already in memory, so over a column that is not they answer the caller's fallback
- * height (2.1.0 loaded the chunk on the spot); a paste at a fixed anchor, a spawn at the den or the gate, and
- * a wave around the party's centre therefore load first, and hold on both.
+ * The one way this mod reads ground no player need be near: bring in and wake the chunk sections of the
+ * columns the read touches, then act once the load settles. Ziggfreed Common's {@code SurfaceProbe} and
+ * {@code SpawnPlacement} read only chunk sections already in memory, so over ground that is not they answer the
+ * caller's fallback height; a prefab paste writes nothing into a section that is not in memory, and an entity
+ * query misses the entities parked in it. A paste at a fixed anchor, a spawn at the den or the gate, and a wave
+ * around the party's centre therefore load first.
  *
  * <p>The future answered here never fails. A load that completes, fails, outlasts its timeout or cannot even
- * start (logged) settles it all the same, answering {@code true} only when every column came back with a
- * chunk, and the read after it answers its own fallback over anything still cold, exactly as it did before the
- * load existed. A load can complete with a column still cold: the chunk store answers a column it could not
- * bring into memory (its store shut down, or neither its loader nor its generator produced a chunk) with a
- * null reference rather than a failure, and that settles {@code false} as a failure does.
+ * start (logged) settles it all the same, answering {@code true} only when every section came in and ticks. A
+ * reader that can live with its own fallback acts on either answer; one that cannot (a prefab paste, a height
+ * kept for later) acts only on {@code true}. A load can complete with ground still missing: the chunk store
+ * answers a section it could not bring into memory with a null reference rather than a failure, and that
+ * settles {@code false} as a failure does.
  * Chain the read on the world thread, where the probes must run, and end a chain whose failure nothing else
  * logs with {@link #logFailure(String)}:
  * {@code settled(...).thenRunAsync(() -> { probe; act }, world).whenComplete(logFailure(what))}.
@@ -36,11 +37,12 @@ public final class ColumnLoads {
     }
 
     /**
-     * Force-load (generating if missing) every chunk column that holds a block within {@code blockRadius}
-     * blocks, on either axis, of world {@code (x, z)}, set ticking; settles {@code true} once every one came
-     * back with a chunk, or {@code false} once one came back with none, the load failed, or it outlasted
-     * {@code timeoutSeconds}. A radius of 0 is the column of {@code (x, z)} alone. {@code what} names the read
-     * in the line a failed kickoff logs.
+     * Bring in (generating if missing) and wake the sections ({@link ChunkColumns#forceLoad}) of every chunk
+     * column that holds a block within {@code blockRadius} blocks, on either axis, of world {@code (x, z)};
+     * settles {@code true} once every one is in memory and ticks, or {@code false} once one came back with
+     * nothing, the load failed, or it outlasted {@code timeoutSeconds}. A radius of 0 is the column of
+     * {@code (x, z)} alone. {@code what} names the read in the line a failed kickoff logs. Safe from any
+     * thread, a system's tick included: the wakes run in a world task of their own.
      */
     @Nonnull
     public static CompletableFuture<Boolean> settled(@Nonnull World world, @Nonnull String what,
@@ -53,19 +55,23 @@ public final class ColumnLoads {
     static CompletableFuture<Boolean> settled(@Nonnull World world, @Nonnull String what,
                                               @Nonnull ChunkColumns columns, long timeoutSeconds) {
         try {
-            return settle(allReferenced(columns.forceLoad(world)), timeoutSeconds);
+            CompletableFuture<Boolean> load = CompletableFuture
+                    .supplyAsync(() -> columns.forceLoad(world), world)
+                    .thenCompose(ColumnLoads::allReferenced)
+                    .thenApplyAsync(cameIn -> cameIn && columns.ticking(world), world);
+            return settle(load, timeoutSeconds);
         } catch (Throwable t) {
-            // Could not even start the load: act on whatever is already in memory.
+            // Could not even start the load (a stopping world takes no task).
             SafeLog.warn("[Kweebec] " + what + " force-load kickoff failed: " + t.getMessage());
             return CompletableFuture.completedFuture(false);
         }
     }
 
     /**
-     * Whether every column came back with a chunk, once each of {@code references} (one column's chunk
-     * reference each) has completed: {@code true} when every one holds a reference, {@code false} when one
-     * completed with null, the chunk store's answer for a column no chunk came of. Fails when one of them
-     * failed. Package-private for the test.
+     * Whether every section came in, once each of {@code references} (one section's reference each) has
+     * completed: {@code true} when every one holds a reference, {@code false} when one completed with null,
+     * the chunk store's answer for a section it could not bring in. Fails when one of them failed.
+     * Package-private for the test.
      */
     @Nonnull
     static CompletableFuture<Boolean> allReferenced(@Nonnull List<? extends CompletableFuture<?>> references) {
@@ -75,7 +81,7 @@ public final class ColumnLoads {
 
     /**
      * {@code load}'s answer, settled normally however it ends or once {@code timeoutSeconds} pass:
-     * {@code true} when it answered {@code true} (every column came back with a chunk), {@code false} when it
+     * {@code true} when it answered {@code true} (every section came in and ticks), {@code false} when it
      * answered {@code false} or nothing, failed or timed out. Package-private for the test.
      */
     @Nonnull

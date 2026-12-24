@@ -11,6 +11,7 @@ import javax.annotation.Nullable;
 
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
+import com.hypixel.hytale.logger.sentry.SkipSentryException;
 import com.hypixel.hytale.math.vector.Transform;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.modules.entity.damage.DeathComponent;
@@ -388,7 +389,7 @@ public final class RoundService {
                 }
                 Ref<EntityStore> ref = pr.getReference();
                 if (ref != null && ref.isValid()) {
-                    RoundFeedback.restoreHud(store, ref);
+                    RoundFeedback.restoreHud(store, ref, round.hud(st.playerId()));
                 }
                 round.removeHud(st.playerId());
             }
@@ -398,10 +399,27 @@ public final class RoundService {
     }
 
     private void finalizeAndEject(@Nonnull RoundInstance round, @Nonnull World world, boolean fullHeal) {
-        world.execute(() -> {
-            try {
-                Store<EntityStore> store = world.getEntityStore().getStore();
-                for (PlayerRoundState st : round.playerStates()) {
+        // The last player can leave during the result hold, and the emptied world is then already removed:
+        // everyone is home, so only the round's own entry is left to drop.
+        if (!world.isAlive()) {
+            registry.remove(round.roundId());
+            return;
+        }
+        try {
+            world.execute(() -> ejectAll(round, world, fullHeal));
+        } catch (SkipSentryException stopped) {
+            // The world stopped between the check and the hand-over (World.execute's refusal).
+            registry.remove(round.roundId());
+        }
+    }
+
+    /** World-thread: send every player still in the round home, then queue the instance for removal. */
+    private void ejectAll(@Nonnull RoundInstance round, @Nonnull World world, boolean fullHeal) {
+        try {
+            Store<EntityStore> store = world.getEntityStore().getStore();
+            for (PlayerRoundState st : round.playerStates()) {
+                // One player's failed exit never keeps the others in the instance.
+                try {
                     PlayerRef pr = Universe.get().getPlayer(st.playerId());
                     if (pr == null) {
                         continue;
@@ -410,14 +428,17 @@ public final class RoundService {
                     if (ref != null && ref.isValid()) {
                         reviveThenExit(world, store, ref, fullHeal);
                     }
+                } catch (Throwable t) {
+                    KweebecNightmarePlugin.LOGGER.atWarning().log(
+                            "[Kweebec] eject failed for " + st.playerId() + ": " + t.getMessage());
                 }
-                round.setState(InstanceState.EVICTING);
-                // Flag the instance for removal-when-empty; the cleanup ticker is the backstop.
-                InstanceLifecycle.safeRemove(world);
-            } catch (Throwable t) {
-                KweebecNightmarePlugin.LOGGER.atWarning().log("[Kweebec] eject failed: " + t.getMessage());
             }
-        });
+            round.setState(InstanceState.EVICTING);
+            // Flag the instance for removal-when-empty; the cleanup ticker is the backstop.
+            InstanceLifecycle.safeRemove(world);
+        } catch (Throwable t) {
+            KweebecNightmarePlugin.LOGGER.atWarning().log("[Kweebec] eject failed: " + t.getMessage());
+        }
     }
 
     /** Ticks for the in-instance revive to fully apply before the cross-world exit (see {@link #reviveThenExit}). */
@@ -560,14 +581,16 @@ public final class RoundService {
             try {
                 Store<EntityStore> store = world.getEntityStore().getStore();
                 Ref<EntityStore> ref = pr.getReference();
+                // The handle goes with the HUD, so a revive that throws leaves no tick pushing to a dropped HUD.
+                Object hud = round.hud(uuid);
+                round.removeHud(uuid);
                 if (ref != null && ref.isValid()) {
-                    RoundFeedback.restoreHud(store, ref);
+                    RoundFeedback.restoreHud(store, ref, hud);
                     // A swapped model is restored by the PlayerReady catch-all when this player reaches the
                     // overworld (the robust path covering exit / disconnect / relog / crash); not here.
                     // A voluntary leave is not a win, so no full-heal on return.
                     reviveThenExit(world, store, ref, false);
                 }
-                round.removeHud(uuid);
             } catch (Throwable t) {
                 KweebecNightmarePlugin.LOGGER.atWarning().log("[Kweebec] exit failed: " + t.getMessage());
             }

@@ -13,6 +13,7 @@ import javax.annotation.Nullable;
 
 import org.joml.Vector3i;
 
+import com.hypixel.hytale.common.util.ExceptionUtil;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.server.core.asset.type.blocktype.config.Rotation;
 import com.hypixel.hytale.server.core.prefab.PrefabStore;
@@ -173,9 +174,10 @@ public final class ArenaBuilder {
         // Detect the WORLDGEN-scattered surface shrines, top up ONLY the missing ones (spaced),
         // publish their real positions onto ChaseState, and THEN plant the initial Moonbloom supply
         // clustered at those real shrines. Self-sequences off a force-load of the play core (so it runs
-        // after chunk-gen has placed the shrine hosts); see ShrinePlacement. Best-effort and
-        // degrade-to-deterministic: if detection finds nothing it places the full target at spaced
-        // anchors, so the round is always winnable and Moonbloom always gets valid positions.
+        // after chunk-gen has placed the shrine hosts); see ShrinePlacement. Best-effort: if detection
+        // finds nothing it pastes the full target at spaced anchors, and a paste that does not land is
+        // logged and not published. With no position published at all, Moonbloom falls back to the
+        // authored WORLDGEN_SHRINE_XZ spots, where no shrine need stand.
         ShrinePlacement.detectAndTopUp(round, world);
     }
 
@@ -212,7 +214,8 @@ public final class ArenaBuilder {
                 }
                 // Cluster the guaranteed supply at the REAL surface shrines resolved by ShrinePlacement
                 // (worldgen-detected hosts + any runtime top-up). Falls back to the authored
-                // WORLDGEN_SHRINE_XZ guesses only if detection has not published positions yet.
+                // WORLDGEN_SHRINE_XZ guesses while no position is published: detection has not finished,
+                // or it found no shrine and no top-up landed.
                 if (perShrine > 0) {
                     ChaseState chase = round.chaseState();
                     List<double[]> centers = new ArrayList<>();
@@ -408,9 +411,9 @@ public final class ArenaBuilder {
      * <p>By gate-open the party is at the LAST SHRINE, not the escape, so the {@link ArenaLayout#ESCAPE}
      * chunk may be UNLOADED (the instance unloads chunks) and a bare paste would silently no-op (the
      * symptom: "the prefab did not spawn but the exit still worked"). So we FORCE-LOAD the chunks around
-     * ESCAPE first, the platform's whole footprint, through {@link ColumnLoads} (a load that cannot start,
-     * fails or times out still pastes, on whatever is in memory), then paste once they settle. The paste
-     * is {@code force=true} so the prefab's Empty "carve" cells dig the recess for a lowered platform
+     * ESCAPE first, the platform's whole footprint, through {@link ColumnLoads}, then paste once they
+     * settle. The paste asks for its own ground again, so a first load that timed out gets a second wait;
+     * when the ground is still missing after that, nothing is pasted and a WARN says so. The paste is {@code force=true} so the prefab's Empty "carve" cells dig the recess for a lowered platform
      * (a {@code force=false} paste ignores Empty and would bury a lowered circle under the terrain). The
      * win is the pure-anchor co-op hold, so a missing/failed prefab only costs the visual, never the win.
      */
@@ -418,7 +421,7 @@ public final class ArenaBuilder {
         ColumnLoads.settled(world, "exit",
                         ChunkColumns.around(ArenaLayout.ESCAPE.x(), ArenaLayout.ESCAPE.z(), EXIT_CHUNK_RADIUS),
                         EXIT_FORCE_LOAD_TIMEOUT_SEC)
-                .thenRun(() -> doPasteExit(world));
+                .thenRunAsync(() -> doPasteExit(world)); // off the world thread: it reads the prefab file
     }
 
     private static void doPasteExit(@Nonnull World world) {
@@ -524,7 +527,7 @@ public final class ArenaBuilder {
             return buffer;
         } catch (Throwable t) {
             KweebecNightmarePlugin.LOGGER.atWarning().log(
-                    "[Kweebec] prefab '" + key + "' load failed: " + t.getMessage());
+                    "[Kweebec] prefab '" + key + "' load failed: " + ExceptionUtil.combineMessages(t, " <- "));
             return null;
         }
     }
@@ -534,24 +537,17 @@ public final class ArenaBuilder {
     }
 
     /**
-     * Paste an authored beat (shrine / exit / gate) at an anchor, FLOOR-SNAPPED to the real generated
-     * surface. {@code verbose} INFO-logs the placement; a FAILURE always WARNs.
-     *
-     * <p>Placement: prefab buffer coords are stored ANCHOR-RELATIVE (the authored anchor sits at stored
-     * (0,0,0)), and {@code PrefabUtil.paste} places stored (0,0,0) exactly at {@code position}. The
-     * grove is now natural rolling terrain (the flat play disc is gone), so a hardcoded Y would float
-     * or bury every beat; instead we probe the LOCAL top-solid Y with {@link SurfaceProbe} on the world
-     * thread, once the anchor's column has been force-loaded ({@link ColumnLoads}), and land the anchor
-     * there. If the probe still misses (the load timed out) it degrades to the anchor's authored floor
-     * block ({@code at.y - 1}).
+     * {@link #paste(World, IPrefabBuffer, Anchor, boolean, boolean, Rotation)}, unrotated. The answer is
+     * whether the prefab was written.
      */
-    static void paste(@Nonnull World world, @Nonnull IPrefabBuffer buffer, @Nonnull Anchor at,
-                      boolean verbose, boolean force) {
-        paste(world, buffer, at, verbose, force, Rotation.None);
+    @Nonnull
+    static CompletableFuture<Boolean> paste(@Nonnull World world, @Nonnull IPrefabBuffer buffer,
+                                            @Nonnull Anchor at, boolean verbose, boolean force) {
+        return paste(world, buffer, at, verbose, force, Rotation.None);
     }
 
-    /** Seconds a paste waits for its anchor's column to load before it reads the surface anyway. */
-    private static final long PASTE_FORCE_LOAD_TIMEOUT_SEC = 8L;
+    /** Seconds a paste waits for the ground under it to load before it gives up and writes nothing. */
+    private static final long PASTE_FORCE_LOAD_TIMEOUT_SEC = 15L;
 
     /**
      * Paste an authored beat (shrine / exit / gate / structure) at an anchor, FLOOR-SNAPPED to the real
@@ -562,18 +558,30 @@ public final class ArenaBuilder {
      * (0,0,0)), and {@code PrefabUtil.paste} places stored (0,0,0) exactly at {@code position}. The
      * grove is now natural rolling terrain (the flat play disc is gone), so a hardcoded Y would float
      * or bury every beat; instead we probe the LOCAL top-solid Y with {@link SurfaceProbe} on the world
-     * thread, once the anchor's column has been force-loaded ({@link ColumnLoads}), and land the anchor
-     * there. If the probe still misses (the load timed out) it degrades to the anchor's authored floor
-     * block ({@code at.y - 1}).
+     * thread, once the ground under the whole prefab has been force-loaded ({@link ColumnLoads}), and land
+     * the anchor there. A probe that finds no ground there degrades to the anchor's authored floor block
+     * ({@code at.y - 1}).
+     *
+     * @return completes on the world thread: {@code true} when the prefab was written, {@code false} when its
+     *         ground did not come in (the engine drops a paste's cells there without a word, so none is tried)
+     *         or the paste threw
      */
-    private static void paste(@Nonnull World world, @Nonnull IPrefabBuffer buffer, @Nonnull Anchor at,
-                              boolean verbose, boolean force, @Nonnull Rotation rotation) {
+    @Nonnull
+    private static CompletableFuture<Boolean> paste(@Nonnull World world, @Nonnull IPrefabBuffer buffer,
+                                                    @Nonnull Anchor at, boolean verbose, boolean force,
+                                                    @Nonnull Rotation rotation) {
         int x = (int) Math.floor(at.x());
         int z = (int) Math.floor(at.z());
         int fallbackTop = (int) Math.floor(at.y() - 1.0);
         // Most pastes land where no player stands (fixed anchors at round start, grove-wide scatter on a
-        // timer), and the probe reads only a column in memory, so load the anchor's column first.
-        ColumnLoads.settled(world, "prefab paste", x, z, 0, PASTE_FORCE_LOAD_TIMEOUT_SEC).thenRunAsync(() -> {
+        // timer), and both the probe and the paste touch only sections in memory, so load the ground first.
+        return ColumnLoads.settled(world, "prefab paste", x, z, footprintRadius(buffer),
+                PASTE_FORCE_LOAD_TIMEOUT_SEC).thenApplyAsync(loaded -> {
+            if (!loaded) {
+                KweebecNightmarePlugin.LOGGER.atWarning().log("[Kweebec] prefab not pasted at (" + x + "," + z
+                        + "): its ground did not load within " + PASTE_FORCE_LOAD_TIMEOUT_SEC + "s");
+                return false;
+            }
             try {
                 int topY = SurfaceProbe.topSolidY(world, x, z, fallbackTop,
                         BlockTypeLists.keys(SURFACE_DECORATION_LISTS));
@@ -584,52 +592,62 @@ public final class ArenaBuilder {
                     KweebecNightmarePlugin.LOGGER.atInfo().log(
                             "[Kweebec] prefab pasted at " + pos + " (surface-snapped, rot=" + rotation + ")");
                 }
+                return true;
             } catch (Throwable t) {
                 KweebecNightmarePlugin.LOGGER.atWarning().log(
                         "[Kweebec] prefab paste failed at (" + x + "," + z + "): " + t.getMessage());
+                return false;
             }
         }, world);
     }
 
+    /** The farthest a prefab reaches from its anchor on either horizontal axis, whichever way it is turned. */
+    private static int footprintRadius(@Nonnull IPrefabBuffer buffer) {
+        return Math.max(Math.max(Math.abs(buffer.getMinX()), Math.abs(buffer.getMaxX())),
+                Math.max(Math.abs(buffer.getMinZ()), Math.abs(buffer.getMaxZ())));
+    }
+
     /**
-     * Seconds a cave shaft pass waits for its column to load. Longer than a paste's: a pass whose column is
-     * still cold carves nothing, and a cave never carved leaves its shrine unreachable, while the wait costs
-     * nothing (the shaft is not needed until a survivor walks to it).
+     * Seconds a cave shaft pass waits for its ground to load. A pass whose ground is still missing carves
+     * nothing, and a cave never carved leaves its shrine unreachable, while the wait costs nothing (the
+     * shaft is not needed until a survivor walks to it).
      */
     private static final long CAVE_FORCE_LOAD_TIMEOUT_SEC = 15L;
 
     /**
      * Carve one underground shrine's descent shaft + chamber into the solid grove, floor-snapped to the
-     * rolling surface: once the shaft's column is in memory ({@link ColumnLoads}: the probe reads only a
-     * loaded column, and no player need stand there at round start), probe the LOCAL top-solid Y and
+     * rolling surface: once the ground under the whole shaft is in memory ({@link ColumnLoads}: the probe and
+     * the carve touch only loaded sections, and no player need stand there at round start), probe the LOCAL top-solid Y and
      * force-paste the shaft top there (so the entrance meets the surface). The shrine FURNACE is BAKED into
      * the shaft prefab at the chamber (no runtime block placement, no cyan beam) and discovered via its
      * interaction when a survivor descends and offers Moonbloom. Idempotent across the +4s/+9s re-carve: the
      * resolved surface Y is remembered per cave ({@code ChaseState.caveCarveY}) so a re-paste reuses it
      * instead of re-probing the already-carved surface (which would stack a second shaft). It is remembered
-     * only from a probe over a loaded column, so it is the real surface: a pass whose load did not complete
-     * before any height was remembered carves nothing and leaves the cave to the next pass. On a probe miss
-     * over a loaded column it falls back to the flat-disc floor.
+     * only from a probe over loaded ground, so it is the real surface: a pass whose load did not complete
+     * carves nothing, remembers nothing and leaves the cave to the next pass. On a probe miss over loaded
+     * ground it falls back to the flat-disc floor.
      */
     private static void pasteCaveShaft(@Nonnull World world, @Nonnull IPrefabBuffer shaft,
                                        @Nonnull Anchor a, int caveIndex, @Nonnull ChaseState chase) {
         int x = (int) Math.floor(a.x());
         int z = (int) Math.floor(a.z());
         int fallbackTop = (int) Math.floor(ArenaLayout.FLOOR_Y);
-        ColumnLoads.settled(world, "cave shaft", x, z, 0, CAVE_FORCE_LOAD_TIMEOUT_SEC).thenAcceptAsync(loaded -> {
+        ColumnLoads.settled(world, "cave shaft", x, z, footprintRadius(shaft),
+                CAVE_FORCE_LOAD_TIMEOUT_SEC).thenAcceptAsync(loaded -> {
+            if (!loaded) {
+                KweebecNightmarePlugin.LOGGER.atWarning().log("[Kweebec] cave shaft ground at (" + x + "," + z
+                        + ") did not load within " + CAVE_FORCE_LOAD_TIMEOUT_SEC + "s; this pass carves nothing");
+                return;
+            }
             try {
                 Integer stored = chase.caveCarveY(caveIndex);
                 int topY;
                 if (stored != null) {
                     topY = stored;
-                } else if (loaded) {
+                } else {
                     topY = SurfaceProbe.topSolidY(world, x, z, fallbackTop,
                             BlockTypeLists.keys(SURFACE_DECORATION_LISTS));
                     chase.setCaveCarveY(caveIndex, topY);
-                } else {
-                    KweebecNightmarePlugin.LOGGER.atWarning().log("[Kweebec] cave shaft column at (" + x + ","
-                            + z + ") did not load in " + CAVE_FORCE_LOAD_TIMEOUT_SEC + "s; this pass carves nothing");
-                    return;
                 }
                 Vector3i pos = new Vector3i(x, topY, z);
                 Store<EntityStore> store = world.getEntityStore().getStore();
