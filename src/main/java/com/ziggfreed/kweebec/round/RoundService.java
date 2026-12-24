@@ -11,6 +11,7 @@ import javax.annotation.Nullable;
 
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
+import com.hypixel.hytale.logger.sentry.SkipSentryException;
 import com.hypixel.hytale.math.vector.Transform;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.modules.entity.damage.DeathComponent;
@@ -398,26 +399,40 @@ public final class RoundService {
     }
 
     private void finalizeAndEject(@Nonnull RoundInstance round, @Nonnull World world, boolean fullHeal) {
-        world.execute(() -> {
-            try {
-                Store<EntityStore> store = world.getEntityStore().getStore();
-                for (PlayerRoundState st : round.playerStates()) {
-                    PlayerRef pr = Universe.get().getPlayer(st.playerId());
-                    if (pr == null) {
-                        continue;
-                    }
-                    Ref<EntityStore> ref = pr.getReference();
-                    if (ref != null && ref.isValid()) {
-                        reviveThenExit(world, store, ref, fullHeal);
-                    }
+        // The last player can leave during the result hold, and the emptied world is then already removed:
+        // everyone is home, so only the round's own entry is left to drop.
+        if (!world.isAlive()) {
+            registry.remove(round.roundId());
+            return;
+        }
+        try {
+            world.execute(() -> ejectAll(round, world, fullHeal));
+        } catch (SkipSentryException stopped) {
+            // The world stopped between the check and the hand-over (World.execute's refusal).
+            registry.remove(round.roundId());
+        }
+    }
+
+    /** World-thread: send every player still in the round home, then queue the instance for removal. */
+    private void ejectAll(@Nonnull RoundInstance round, @Nonnull World world, boolean fullHeal) {
+        try {
+            Store<EntityStore> store = world.getEntityStore().getStore();
+            for (PlayerRoundState st : round.playerStates()) {
+                PlayerRef pr = Universe.get().getPlayer(st.playerId());
+                if (pr == null) {
+                    continue;
                 }
-                round.setState(InstanceState.EVICTING);
-                // Flag the instance for removal-when-empty; the cleanup ticker is the backstop.
-                InstanceLifecycle.safeRemove(world);
-            } catch (Throwable t) {
-                KweebecNightmarePlugin.LOGGER.atWarning().log("[Kweebec] eject failed: " + t.getMessage());
+                Ref<EntityStore> ref = pr.getReference();
+                if (ref != null && ref.isValid()) {
+                    reviveThenExit(world, store, ref, fullHeal);
+                }
             }
-        });
+            round.setState(InstanceState.EVICTING);
+            // Flag the instance for removal-when-empty; the cleanup ticker is the backstop.
+            InstanceLifecycle.safeRemove(world);
+        } catch (Throwable t) {
+            KweebecNightmarePlugin.LOGGER.atWarning().log("[Kweebec] eject failed: " + t.getMessage());
+        }
     }
 
     /** Ticks for the in-instance revive to fully apply before the cross-world exit (see {@link #reviveThenExit}). */

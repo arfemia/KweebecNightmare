@@ -13,6 +13,7 @@ import javax.annotation.Nullable;
 
 import org.joml.Vector3i;
 
+import com.hypixel.hytale.common.util.ExceptionUtil;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.server.core.asset.type.blocktype.config.Rotation;
 import com.hypixel.hytale.server.core.prefab.PrefabStore;
@@ -524,7 +525,7 @@ public final class ArenaBuilder {
             return buffer;
         } catch (Throwable t) {
             KweebecNightmarePlugin.LOGGER.atWarning().log(
-                    "[Kweebec] prefab '" + key + "' load failed: " + t.getMessage());
+                    "[Kweebec] prefab '" + key + "' load failed: " + ExceptionUtil.combineMessages(t, " <- "));
             return null;
         }
     }
