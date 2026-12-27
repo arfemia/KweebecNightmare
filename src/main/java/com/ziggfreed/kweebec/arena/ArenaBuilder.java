@@ -7,6 +7,7 @@ import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.IntBinaryOperator;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -95,8 +96,6 @@ public final class ArenaBuilder {
 
     /** The single Moonbloom plant prefab (one harvestable glowing-mushroom block, floor-snapped per paste). */
     private static final String MOONBLOOM_PREFAB = "KweebecNightmare/Moonbloom";
-    /** Cluster ring radius (blocks) Moonbloom plants ring a surface shrine at. */
-    private static final double MOONBLOOM_CLUSTER_RADIUS = 2.5;
     /** Min / max scatter radius (blocks) from spawn for grove-scattered Moonbloom (inside the r112 edge cliff, clear of the r6 spawn courtyard). */
     private static final double MOONBLOOM_SCATTER_MIN_R = 12.0;
     private static final double MOONBLOOM_SCATTER_MAX_R = 90.0;
@@ -152,7 +151,7 @@ public final class ArenaBuilder {
         // corrupted-structure ruins (all pasted once). Ambient grove trees are scattered by the
         // worldgen biome (KweebecNightmare_Grove Props[]); these are the GAMEPLAY-anchored ruins.
         CompletableFuture.runAsync(() -> {
-            pasteObjectives(round, world);
+            pasteWardenSpawners(world);
             pasteCenterpiece(world);
             pasteStructures(round, world);
         });
@@ -162,17 +161,19 @@ public final class ArenaBuilder {
         // (fixed anchors + seeded RNG), so a re-paste is a safe no-op once the prefab has stuck.
         for (long delay : OBJECTIVE_REPASTE_DELAYS_SEC) {
             ZigScheduler.schedule(() -> {
-                if (round.isResolved()) {
-                    return;
-                }
                 World w = round.world();
-                if (w != null) {
-                    CompletableFuture.runAsync(() -> pasteObjectives(round, w));
+                // A round that is over, or whose world has gone under it, needs no more passes.
+                if (!round.isOver() && w != null && w.isAlive()) {
+                    CompletableFuture.runAsync(() -> {
+                        carveCaves(round, w);
+                        pasteWardenSpawners(w);
+                    });
                 }
             }, delay, TimeUnit.SECONDS);
         }
         // Detect the WORLDGEN-scattered surface shrines, top up ONLY the missing ones (spaced),
-        // publish their real positions onto ChaseState, and THEN plant the initial Moonbloom supply
+        // carve the cave shafts clear of them, publish their real positions onto ChaseState, and THEN plant
+        // the initial Moonbloom supply
         // clustered at those real shrines. Self-sequences off a force-load of the play core (so it runs
         // after chunk-gen has placed the shrine hosts); see ShrinePlacement. Best-effort: if detection
         // finds nothing it pastes the full target at spaced anchors, and a paste that does not land is
@@ -194,7 +195,7 @@ public final class ArenaBuilder {
 
     /**
      * GENERALIZED cluster planter (the Moonbloom planter, parameterized on the plant-cluster prefab): paste
-     * {@code perShrine} of {@code prefabKey} in a ring at EACH surface shrine anchor plus {@code scatter} at
+     * {@code perShrine} of {@code prefabKey} on the open ground round EACH surface shrine ({@link #ringShrine}) plus {@code scatter} at
      * seed-deterministic grove positions. ONE core so Moonbloom, the data-driven grove throwables, and (via
      * {@link #plantClusterRing}) the boss-phase Emberbloom all share it. Best-effort: the blocking prefab
      * load runs off-thread, then each plant floor-snaps + pastes on the world thread (a missing prefab or
@@ -218,22 +219,13 @@ public final class ArenaBuilder {
                 // or it found no shrine and no top-up landed.
                 if (perShrine > 0) {
                     ChaseState chase = round.chaseState();
-                    List<double[]> centers = new ArrayList<>();
                     if (chase != null && !chase.surfaceShrinePositions().isEmpty()) {
                         for (Vector3i s : chase.surfaceShrinePositions()) {
-                            centers.add(new double[]{s.x() + 0.5, s.z() + 0.5});
+                            ringShrine(world, buffer, s.x(), s.y(), s.z(), perShrine);
                         }
                     } else {
                         for (double[] xz : ArenaLayout.WORLDGEN_SHRINE_XZ) {
-                            centers.add(xz);
-                        }
-                    }
-                    for (double[] c : centers) {
-                        for (int i = 0; i < perShrine; i++) {
-                            double theta = 2.0 * Math.PI * i / perShrine;
-                            double px = c[0] + MOONBLOOM_CLUSTER_RADIUS * Math.sin(theta);
-                            double pz = c[1] + MOONBLOOM_CLUSTER_RADIUS * Math.cos(theta);
-                            paste(world, buffer, new Anchor(px, ArenaLayout.STAND_Y, pz, 0f), false, false);
+                            ringShrine(world, buffer, (int) Math.floor(xz[0]), null, (int) Math.floor(xz[1]), perShrine);
                         }
                     }
                 }
@@ -255,6 +247,32 @@ public final class ArenaBuilder {
                 SafeLog.warn("[Kweebec] cluster planting failed (" + prefabKey + "): " + t.getMessage());
             }
         });
+    }
+
+    /**
+     * Paste {@code count} plants around the shrine at block {@code (x, z)}, each on ground a player can walk to
+     * ({@link FlowerSpots}), once the ground the search reads is in memory. {@code markerY} is the shrine marker's
+     * block Y, or {@code null} for a guessed spot where no shrine need stand, whose own surface then stands in.
+     */
+    private static void ringShrine(@Nonnull World world, @Nonnull IPrefabBuffer buffer,
+                                   int x, @Nullable Integer markerY, int z, int count) {
+        ColumnLoads.settled(world, "shrine flowers", x, z, FlowerSpots.REACH, PASTE_FORCE_LOAD_TIMEOUT_SEC)
+                .thenAcceptAsync(loaded -> {
+                    if (!loaded) {
+                        if (world.isAlive()) {
+                            SafeLog.warn("[Kweebec] no flowers round the shrine at (" + x + "," + z
+                                    + "): its ground did not load within " + PASTE_FORCE_LOAD_TIMEOUT_SEC + "s");
+                        }
+                        return;
+                    }
+                    Set<String> decoration = surfaceDecorationKeys();
+                    IntBinaryOperator topAt = (bx, bz) ->
+                            SurfaceProbe.topSolidY(world, bx, bz, Integer.MIN_VALUE, decoration);
+                    int level = markerY != null ? markerY : topAt.applyAsInt(x, z) + 1;
+                    for (int[] spot : FlowerSpots.around(x, level, z, count, topAt)) {
+                        paste(world, buffer, new Anchor(spot[0], ArenaLayout.STAND_Y, spot[1], 0f), false, false);
+                    }
+                }, world).whenComplete(ColumnLoads.logFailure("shrine flowers"));
     }
 
     /**
@@ -351,13 +369,15 @@ public final class ArenaBuilder {
     }
 
     /**
-     * Resolve + carve the underground cave-shrine shafts (the objective beats that must exist from round
-     * start). The exit platform is deliberately NOT pasted here - it is revealed only at the gate-open beat
+     * Resolve + carve the underground cave-shrine shafts, where {@link ShrinePlacement} chose to put them once it
+     * knew which hosts the grove holds (nothing until then). Reads prefab files, so never on a world thread. The
+     * exit platform is deliberately NOT pasted here - it is revealed only at the gate-open beat
      * via {@link #pasteExit(World)} (so it does not stand at the escape from the very start of the round).
      */
-    private static void pasteObjectives(@Nonnull RoundInstance round, @Nonnull World world) {
+    static void carveCaves(@Nonnull RoundInstance round, @Nonnull World world) {
         ChaseState chase = round.chaseState();
-        if (chase == null) {
+        List<Anchor> caves = chase == null ? null : chase.caves();
+        if (caves == null || caves.isEmpty()) {
             return;
         }
         try {
@@ -372,17 +392,15 @@ public final class ArenaBuilder {
             // solid terrain so the descent is reachable); their furnace is BAKED into the shaft prefab too
             // (no runtime block placement, no cyan beam). Both kinds are discovered by ChaseState.shrineForBlock
             // when a survivor offers Moonbloom at the furnace, so neither needs a pre-tracked position here.
-            List<Anchor> caves = ArenaLayout.caveShrineAnchors(round.ruleSet().caveShrineCount(), round.worldSeed());
             for (int caveIndex = 0; caveIndex < caves.size(); caveIndex++) {
                 IPrefabBuffer shaft = shafts[caveIndex % shafts.length];
                 if (shaft != null) {
                     pasteCaveShaft(world, shaft, caves.get(caveIndex), caveIndex, chase);
                 }
             }
-            pasteWardenSpawners(world);
         } catch (Throwable t) {
             KweebecNightmarePlugin.LOGGER.atWarning().log(
-                    "[Kweebec] arena objective paste failed: " + t.getMessage());
+                    "[Kweebec] cave shaft carving failed: " + t.getMessage());
         }
     }
 
@@ -538,10 +556,10 @@ public final class ArenaBuilder {
 
     /**
      * {@link #paste(World, IPrefabBuffer, Anchor, boolean, boolean, Rotation)}, unrotated. The answer is
-     * whether the prefab was written.
+     * where the prefab's anchor landed, null when nothing was written.
      */
     @Nonnull
-    static CompletableFuture<Boolean> paste(@Nonnull World world, @Nonnull IPrefabBuffer buffer,
+    static CompletableFuture<Vector3i> paste(@Nonnull World world, @Nonnull IPrefabBuffer buffer,
                                             @Nonnull Anchor at, boolean verbose, boolean force) {
         return paste(world, buffer, at, verbose, force, Rotation.None);
     }
@@ -562,12 +580,12 @@ public final class ArenaBuilder {
      * the anchor there. A probe that finds no ground there degrades to the anchor's authored floor block
      * ({@code at.y - 1}).
      *
-     * @return completes on the world thread: {@code true} when the prefab was written, {@code false} when its
-     *         ground did not come in (the engine drops a paste's cells there without a word, so none is tried)
+     * @return completes on the world thread: the block the anchor landed on (the ground's own top block) when the
+     *         prefab was written, {@code null} when its ground did not come in (the engine drops a paste's cells there without a word, so none is tried)
      *         or the paste threw
      */
     @Nonnull
-    private static CompletableFuture<Boolean> paste(@Nonnull World world, @Nonnull IPrefabBuffer buffer,
+    private static CompletableFuture<Vector3i> paste(@Nonnull World world, @Nonnull IPrefabBuffer buffer,
                                                     @Nonnull Anchor at, boolean verbose, boolean force,
                                                     @Nonnull Rotation rotation) {
         int x = (int) Math.floor(at.x());
@@ -578,9 +596,11 @@ public final class ArenaBuilder {
         return ColumnLoads.settled(world, "prefab paste", x, z, footprintRadius(buffer),
                 PASTE_FORCE_LOAD_TIMEOUT_SEC).thenApplyAsync(loaded -> {
             if (!loaded) {
-                KweebecNightmarePlugin.LOGGER.atWarning().log("[Kweebec] prefab not pasted at (" + x + "," + z
-                        + "): its ground did not load within " + PASTE_FORCE_LOAD_TIMEOUT_SEC + "s");
-                return false;
+                if (world.isAlive()) {
+                    KweebecNightmarePlugin.LOGGER.atWarning().log("[Kweebec] prefab not pasted at (" + x + "," + z
+                            + "): its ground did not load within " + PASTE_FORCE_LOAD_TIMEOUT_SEC + "s");
+                }
+                return null;
             }
             try {
                 int topY = SurfaceProbe.topSolidY(world, x, z, fallbackTop,
@@ -592,11 +612,11 @@ public final class ArenaBuilder {
                     KweebecNightmarePlugin.LOGGER.atInfo().log(
                             "[Kweebec] prefab pasted at " + pos + " (surface-snapped, rot=" + rotation + ")");
                 }
-                return true;
+                return pos;
             } catch (Throwable t) {
                 KweebecNightmarePlugin.LOGGER.atWarning().log(
                         "[Kweebec] prefab paste failed at (" + x + "," + z + "): " + t.getMessage());
-                return false;
+                return null;
             }
         }, world);
     }
@@ -635,8 +655,10 @@ public final class ArenaBuilder {
         ColumnLoads.settled(world, "cave shaft", x, z, footprintRadius(shaft),
                 CAVE_FORCE_LOAD_TIMEOUT_SEC).thenAcceptAsync(loaded -> {
             if (!loaded) {
-                KweebecNightmarePlugin.LOGGER.atWarning().log("[Kweebec] cave shaft ground at (" + x + "," + z
-                        + ") did not load within " + CAVE_FORCE_LOAD_TIMEOUT_SEC + "s; this pass carves nothing");
+                if (world.isAlive()) {
+                    KweebecNightmarePlugin.LOGGER.atWarning().log("[Kweebec] cave shaft ground at (" + x + "," + z
+                            + ") did not load within " + CAVE_FORCE_LOAD_TIMEOUT_SEC + "s; this pass carves nothing");
+                }
                 return;
             }
             try {

@@ -9,5 +9,5 @@
   },
   "Infinite": true,
   "OverlapBehavior": "Overwrite",
-  "Debuff": true
+  "Debuff": false
 }

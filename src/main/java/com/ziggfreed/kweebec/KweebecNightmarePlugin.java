@@ -178,8 +178,9 @@ public class KweebecNightmarePlugin extends JavaPlugin {
         // /kweebec start feed (its launcher closes over RoundService.startRound).
         KweebecLobby.init();
 
-        // Inventory-restore crash/disconnect net: re-apply a leftover inventory snapshot for a player
-        // who entered a round but never got restored in-instance (crash / disconnect / restart mid-round).
+        // The net under every way out of a round: a player ready at home gets back whatever is still held
+        // for them (crash / disconnect / restart mid-round), and a round that still counted them in lets them
+        // go. Registered ahead of the listeners below, which ask whether the player is in a round.
         getEventRegistry().registerGlobal(PlayerReadyEvent.class, RoundInventoryGuard::onPlayerReady);
 
         // Open any deferred results page the player earned, now that they are client-ready in the world

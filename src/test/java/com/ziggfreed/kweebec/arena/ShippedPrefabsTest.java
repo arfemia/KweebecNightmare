@@ -31,7 +31,9 @@ class ShippedPrefabsTest {
 
     private static final Path PREFABS = Path.of("src", "main", "resources", "Server", "Prefabs");
     private static final Path ARENA = Path.of("src", "main", "java", "com", "ziggfreed", "kweebec", "arena");
+    private static final Path BIOMES = Path.of("src", "main", "resources", "Server", "HytaleGenerator", "Biomes");
     private static final String SUFFIX = ".prefab.json";
+    private static final Pattern SHRINE_HOST = Pattern.compile("\"Path\"\\s*:\\s*\"KweebecNightmare/(Shrine_[^\"/]+)\"");
     private static final int OLDEST_VERSION = 8;
     private static final Pattern PREFAB_KEY = Pattern.compile("\"(KweebecNightmare/[^\"]+)\"");
 
@@ -61,6 +63,43 @@ class ShippedPrefabsTest {
         }
         assertTrue(!prefabs.isEmpty(), "no prefab under " + PREFABS.toAbsolutePath());
         assertTrue(findings.isEmpty(), "The engine refuses to load:\n" + String.join("\n", findings));
+    }
+
+    /** A host the biome scatters without its marker is never counted, so the round pastes a crypt too many, maybe into it. */
+    @Test
+    void everyShrineHostTheBiomeScattersCarriesTheMarkerInsideItsRoom() throws IOException {
+        Set<String> hosts = new HashSet<>();
+        for (Path biome : filesUnder(BIOMES, ".json")) {
+            Matcher path = SHRINE_HOST.matcher(Files.readString(biome, StandardCharsets.UTF_8));
+            while (path.find()) {
+                hosts.add(path.group(1));
+            }
+        }
+        List<String> findings = new ArrayList<>();
+        for (String host : hosts) {
+            JsonObject prefab = JsonParser.parseString(Files.readString(
+                    PREFABS.resolve("KweebecNightmare").resolve(host).resolve(host + SUFFIX),
+                    StandardCharsets.UTF_8)).getAsJsonObject();
+            if (!prefab.has("entities")
+                    || !prefab.get("entities").toString().contains("\"" + ShrinePlacement.MARKER_SENTINEL + "\"")) {
+                findings.add(host + ": no " + ShrinePlacement.MARKER_SENTINEL + " entity");
+            }
+            // The houses are switched off in the biome and stand larger than the room kept for a host.
+            if (host.startsWith("Shrine_House")) {
+                continue;
+            }
+            for (JsonElement element : prefab.getAsJsonArray("blocks")) {
+                JsonObject block = element.getAsJsonObject();
+                int reach = Math.max(Math.abs(block.get("x").getAsInt() - prefab.get("anchorX").getAsInt()),
+                        Math.abs(block.get("z").getAsInt() - prefab.get("anchorZ").getAsInt()));
+                if (reach > ShrinePlacement.HOST_REACH) {
+                    findings.add(host + ": reaches " + reach + " blocks");
+                    break;
+                }
+            }
+        }
+        assertTrue(!hosts.isEmpty(), "no shrine host found under " + BIOMES.toAbsolutePath());
+        assertTrue(findings.isEmpty(), String.join("\n", findings));
     }
 
     @Test

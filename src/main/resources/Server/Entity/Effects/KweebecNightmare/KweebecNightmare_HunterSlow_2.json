@@ -11,5 +11,5 @@
   "OverlapBehavior": "Overwrite",
   "Debuff": true,
   "Name": "kweebecnightmare.effect.hunter_slow.name",
-  "StatusEffectIcon": "UI/StatusEffects/Icon_Slow.png"
+  "StatusEffectIcon": "Icons/ItemsGenerated/Plant_Roots_Cave.png"
 }

@@ -182,9 +182,7 @@ public final class ChaseMode {
                 boolean entered = round.hud(uuid) != null;
                 int threshold = entered ? DISCONNECT_GRACE_TICKS : ARRIVAL_GRACE_TICKS;
                 if (st.incrementMissedTicks() >= threshold) {
-                    round.markLeft(uuid);
-                    RoundService.getInstance().registry().unbindPlayer(uuid);
-                    round.removeHud(uuid);
+                    RoundService.getInstance().dropMember(round, uuid);
                 }
                 continue;
             }

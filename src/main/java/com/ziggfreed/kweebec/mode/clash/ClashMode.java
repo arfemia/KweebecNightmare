@@ -105,8 +105,7 @@ public final class ClashMode {
             if (ref == null || !ref.isValid()) {
                 int threshold = pc.spawnPlaced ? DISCONNECT_GRACE_TICKS : ARRIVAL_GRACE_TICKS;
                 if (st.incrementMissedTicks() >= threshold) {
-                    round.markLeft(uuid);
-                    RoundService.getInstance().registry().unbindPlayer(uuid);
+                    RoundService.getInstance().dropMember(round, uuid);
                 }
                 continue;
             }

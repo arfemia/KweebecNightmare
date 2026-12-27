@@ -26,7 +26,8 @@ import com.ziggfreed.kweebec.util.SafeLog;
  * Efficiently reconciles the SURFACE shrine count for a Chase round: it detects how many shrine-host
  * prefabs the {@code KweebecNightmare_Grove} biome actually scattered (and where), then runtime-places
  * ONLY the missing ones, spaced out, so every round has at least {@link ArenaLayout#SURFACE_WORLDGEN_SHRINES}
- * reachable, well-distributed surface shrines.
+ * reachable, well-distributed surface shrines, none of them cut into another building. The cave shafts are
+ * chosen in the same step, clear of the same hosts ({@link #planCaves}).
  *
  * <p><b>Why this exists.</b> Surface shrines are random {@code Mesh2D} biome scatter (no count or spacing
  * guarantee). Rather than blindly over-provision, we DETECT the real placements and top up the deficit.
@@ -60,8 +61,7 @@ public final class ShrinePlacement {
     /**
      * The {@link PersistentDisplayName} raw-text sentinel baked into each shrine-host prefab's marker
      * entity. MUST stay in sync with the {@code PersistentDisplayName.DisplayName.RawText} authored in the
-     * {@code Shrine_Crypt_01/02}, {@code Shrine_Crypt_Large}, {@code Shrine_House_01/02} prefab
-     * {@code entities} arrays. Distinct from the houses' patrol-marker names so the query filters those out.
+     * {@code entities} array of every {@code Shrine_*} prefab the biome scatters. Distinct from the houses' patrol-marker names so the query filters those out.
      */
     static final String MARKER_SENTINEL = "kn_shrine_marker";
 
@@ -69,12 +69,29 @@ public final class ShrinePlacement {
     private static final double DETECT_RADIUS = 70.0;
     private static final double DETECT_RADIUS_SQ = DETECT_RADIUS * DETECT_RADIUS;
 
-    /** Minimum spacing (blocks) a topped-up shrine keeps from every other shrine (detected or topped-up). */
-    private static final double MIN_SHRINE_SPACING = 18.0;
-    private static final double MIN_SHRINE_SPACING_SQ = MIN_SHRINE_SPACING * MIN_SHRINE_SPACING;
+    /**
+     * How far (blocks) a worldgen host reaches from its marker, sized to the largest, {@code Shrine_Crypt_Large}:
+     * the marker does not say which host it stands in, and too much room costs nothing.
+     */
+    static final double HOST_REACH = 14.0;
 
-    /** Conservative footprint (blocks) a topped-up shrine keeps clear of the gameplay-beat exclusion discs. */
-    private static final double SHRINE_FOOTPRINT = 5.0;
+    /** How far {@link #TOPUP_HOST_PREFAB} reaches from its anchor. */
+    static final double TOPUP_REACH = 6.0;
+
+    /** Room kept beyond that between two topped-up shrines, so the party has to move between them. */
+    private static final double TOPUP_SPREAD = 5.0;
+
+    /** How far a cave shaft reaches from its anchor. */
+    private static final double SHAFT_REACH = 3.0;
+
+    /**
+     * The rings (blocks from spawn) a top-up is tried on, the shrine ring first. The outermost still leaves a host's
+     * reach and its own inside the awake core, so every building it could touch has been seen.
+     */
+    private static final double[] TOPUP_RINGS = {ArenaLayout.SHRINE_RING_RADIUS, 32.0, 38.0, 44.0, 49.0};
+
+    /** The fewest spots tried on each ring. */
+    private static final int RING_SPOTS = 32;
 
     /** Backstop so a slow/hung force-load never blocks the round: detect on whatever loaded after this. */
     private static final long FORCE_LOAD_TIMEOUT_SEC = 8L;
@@ -110,7 +127,7 @@ public final class ShrinePlacement {
      * paste has landed or failed. {@code coreLoaded} is whether the whole play core was awake for the query.
      */
     private static void detectAndPlace(@Nonnull RoundInstance round, @Nonnull World world, boolean coreLoaded) {
-        if (round.isResolved()) {
+        if (round.isOver()) {
             return;
         }
         ChaseState chase = round.chaseState();
@@ -118,18 +135,44 @@ public final class ShrinePlacement {
             return;
         }
         try {
-            List<Vector3i> detected = detectMarkers(world);
+            List<Vector3i> found = detectMarkers(world);
+            List<Footprint> taken = new ArrayList<>();
+            for (Vector3i host : found) {
+                taken.add(footprintOf(host));
+            }
+            // The caves are chosen here, not at round start, so a shaft is carved clear of the hosts where it can be.
+            List<Anchor> caves = planCaves(taken, round.ruleSet().caveShrineCount(), round.worldSeed());
+            chase.setCaves(caves);
+            CompletableFuture.runAsync(() -> ArenaBuilder.carveCaves(round, world));
+            // A host outside the core is left to worldgen, and one a shaft still has to cut into may lose its
+            // furnace, so neither counts as a shrine.
+            List<Vector3i> detected = new ArrayList<>();
+            for (Vector3i host : found) {
+                Footprint footprint = footprintOf(host);
+                if (inCore(host) && caves.stream().allMatch(cave -> footprint.clears(cave.x(), cave.z(), SHAFT_REACH))) {
+                    detected.add(host);
+                }
+            }
             int target = ArenaLayout.SURFACE_WORLDGEN_SHRINES;
             int deficit = Math.max(0, target - detected.size());
             List<Anchor> anchors = List.of();
-            List<CompletableFuture<Boolean>> pastes = new ArrayList<>();
+            List<CompletableFuture<Vector3i>> pastes = new ArrayList<>();
             if (deficit > 0) {
                 IPrefabBuffer host = ArenaBuilder.load(TOPUP_HOST_PREFAB);
                 if (host == null) {
                     SafeLog.warn("[Kweebec] surface shrine top-up skipped, its prefab did not load: " + deficit
                             + " of " + target + " shrines missing, round=" + round.roundId());
                 } else {
-                    anchors = planTopUp(detected, deficit, round.worldSeed());
+                    // The ruins the arena pastes stand outside the shrine ring, where an outer spot could meet one.
+                    for (StructureCatalog.Placement ruin
+                            : StructureCatalog.select(round.worldSeed(), ExclusionMask.defaultMask())) {
+                        taken.add(new Footprint(ruin.x(), ruin.z(), StructureCatalog.FOOTPRINT_RADIUS));
+                    }
+                    anchors = planTopUp(taken, deficit, round.worldSeed());
+                    if (anchors.size() < deficit) {
+                        SafeLog.warn("[Kweebec] surface shrine top-up found room for " + anchors.size() + " of "
+                                + deficit + " missing shrines, round=" + round.roundId());
+                    }
                     for (Anchor a : anchors) {
                         // Floor-snapped and forced, every cell written as worldgen writes the same host: an
                         // unforced paste leaves the furnace out wherever a slope or a trunk fills its cells.
@@ -154,16 +197,16 @@ public final class ShrinePlacement {
      */
     private static void publish(@Nonnull RoundInstance round, @Nonnull World world, @Nonnull ChaseState chase,
                                 @Nonnull List<Vector3i> detected, @Nonnull List<Anchor> planned,
-                                @Nonnull List<CompletableFuture<Boolean>> pastes, boolean coreLoaded) {
-        if (round.isResolved()) {
+                                @Nonnull List<CompletableFuture<Vector3i>> pastes, boolean coreLoaded) {
+        if (round.isOver()) {
             return;
         }
         List<Vector3i> resolved = new ArrayList<>(detected);
         for (int i = 0; i < planned.size(); i++) {
-            if (pastes.get(i).join()) {
-                Anchor a = planned.get(i);
-                resolved.add(new Vector3i((int) Math.floor(a.x()),
-                        (int) Math.floor(ArenaLayout.STAND_Y), (int) Math.floor(a.z())));
+            Vector3i landed = pastes.get(i).join();
+            if (landed != null) {
+                // One above the anchor, where the host's own marker stands (a paste carries no entities).
+                resolved.add(new Vector3i(landed.x(), landed.y() + 1, landed.z()));
             }
         }
         int target = ArenaLayout.SURFACE_WORLDGEN_SHRINES;
@@ -184,13 +227,35 @@ public final class ShrinePlacement {
         ArenaBuilder.plantGroveThrowables(round, world, 0L, false);
     }
 
-    /** One ECS query for the baked shrine markers within the play core; returns their world positions. */
+    /** Whether a host stands near enough to count as one of the round's shrines. */
+    private static boolean inCore(@Nonnull Vector3i marker) {
+        double dx = marker.x() + 0.5 - ArenaLayout.SPAWN.x();
+        double dz = marker.z() + 0.5 - ArenaLayout.SPAWN.z();
+        return dx * dx + dz * dz <= DETECT_RADIUS_SQ;
+    }
+
+    /** The ground a detected host covers, round its marker's block. */
+    @Nonnull
+    private static Footprint footprintOf(@Nonnull Vector3i marker) {
+        return new Footprint(marker.x() + 0.5, marker.z() + 0.5, HOST_REACH);
+    }
+
+    /** {@link #queryMarkers}, or none when the query fails: the round still gets its caves and its top-ups. */
     @Nonnull
     private static List<Vector3i> detectMarkers(@Nonnull World world) {
+        try {
+            return queryMarkers(world);
+        } catch (Throwable t) {
+            SafeLog.warn("[Kweebec] shrine marker query failed: " + t.getMessage());
+            return List.of();
+        }
+    }
+
+    /** One ECS query for every baked shrine marker awake, the play core's and any just outside it; their positions. */
+    @Nonnull
+    private static List<Vector3i> queryMarkers(@Nonnull World world) {
         List<Vector3i> found = new ArrayList<>();
         Store<EntityStore> store = world.getEntityStore().getStore();
-        double cx = ArenaLayout.SPAWN.x();
-        double cz = ArenaLayout.SPAWN.z();
         Query<EntityStore> query = Query.and(
                 FromPrefabInstance.getComponentType(), PersistentDisplayName.getComponentType());
         store.forEachChunk(query, (chunk, buffer) -> {
@@ -209,11 +274,6 @@ public final class ShrinePlacement {
                     continue;
                 }
                 Vector3d p = transform.getPosition();
-                double dx = p.x() - cx;
-                double dz = p.z() - cz;
-                if (dx * dx + dz * dz > DETECT_RADIUS_SQ) {
-                    continue; // a shrine scattered outside the core; left to worldgen, not counted here
-                }
                 found.add(new Vector3i((int) Math.floor(p.x()), (int) Math.floor(p.y()), (int) Math.floor(p.z())));
             }
         });
@@ -221,53 +281,61 @@ public final class ShrinePlacement {
     }
 
     /**
-     * Pick {@code count} spaced anchors for the missing shrines from the seeded ring candidates, keeping
-     * clear of the gameplay beats ({@link ExclusionMask#shrinePlacementMask()}) and a minimum distance
-     * from every already-present shrine and each other. Pure (engine-free) math, so it is unit-testable.
-     * Relaxes the spacing requirement if heavy clustering would otherwise leave us short - reaching the
-     * target count (winnability) beats perfect spacing.
+     * Pick {@code count} spots for the missing shrines: on the shrine ring where it has room, else on the next ring
+     * out, always clear of the gameplay beats ({@link ExclusionMask#shrinePlacementMask()}), of every building in
+     * {@code taken} and of each other. A spot that would cut into a building is never taken; the outer rings are
+     * what keeps the count. Pure (engine-free) math, so it is unit-testable.
      */
     @Nonnull
-    static List<Anchor> planTopUp(@Nonnull List<Vector3i> present, int count, long seed) {
-        List<Anchor> candidates = ArenaLayout.shrineAnchors(Math.max(8, count * 3), seed);
+    static List<Anchor> planTopUp(@Nonnull List<Footprint> taken, int count, long seed) {
         ExclusionMask mask = ExclusionMask.shrinePlacementMask();
-        List<double[]> avoid = new ArrayList<>();
-        for (Vector3i p : present) {
-            avoid.add(new double[]{p.x() + 0.5, p.z() + 0.5});
-        }
+        List<Footprint> avoid = new ArrayList<>(taken);
         List<Anchor> chosen = new ArrayList<>(count);
-        // Strict pass: clears the keep-clear mask AND holds min spacing from present + already-chosen.
-        for (Anchor cand : candidates) {
-            if (chosen.size() >= count) {
-                break;
-            }
-            if (mask.isClear(cand.x(), cand.z(), SHRINE_FOOTPRINT)
-                    && farFromAll(cand, avoid, MIN_SHRINE_SPACING_SQ)) {
-                chosen.add(cand);
-                avoid.add(new double[]{cand.x(), cand.z()});
-            }
-        }
-        // Relaxation pass: if still short, fill from any mask-clear candidate (drop the spacing rule).
-        for (Anchor cand : candidates) {
-            if (chosen.size() >= count) {
-                break;
-            }
-            if (!chosen.contains(cand) && mask.isClear(cand.x(), cand.z(), SHRINE_FOOTPRINT)) {
-                chosen.add(cand);
+        for (double radius : TOPUP_RINGS) {
+            for (Anchor cand : ArenaLayout.shrineAnchors(Math.max(RING_SPOTS, count * 3), seed, radius)) {
+                if (chosen.size() >= count) {
+                    return chosen;
+                }
+                if (mask.isClear(cand.x(), cand.z(), TOPUP_REACH) && clearOf(avoid, cand, TOPUP_REACH)) {
+                    chosen.add(cand);
+                    avoid.add(new Footprint(cand.x(), cand.z(), TOPUP_REACH + TOPUP_SPREAD));
+                }
             }
         }
         return chosen;
     }
 
-    /** True iff {@code a} is at least {@code minSq} (squared distance) from every point in {@code avoid}. */
-    private static boolean farFromAll(@Nonnull Anchor a, @Nonnull List<double[]> avoid, double minSq) {
-        for (double[] p : avoid) {
-            double dx = a.x() - p[0];
-            double dz = a.z() - p[1];
-            if (dx * dx + dz * dz < minSq) {
+    /**
+     * The round's {@code count} cave shafts, in the seed's order, the spots clear of every building in {@code taken}
+     * first: a shaft carves whatever stands on it. One that is not clear is taken only when too few are.
+     */
+    @Nonnull
+    static List<Anchor> planCaves(@Nonnull List<Footprint> taken, int count, long seed) {
+        List<Anchor> chosen = new ArrayList<>();
+        List<Anchor> cutting = new ArrayList<>();
+        for (Anchor cave : ArenaLayout.caveShrineAnchors(Integer.MAX_VALUE, seed)) {
+            (clearOf(taken, cave, SHAFT_REACH) ? chosen : cutting).add(cave);
+        }
+        chosen.addAll(cutting);
+        return new ArrayList<>(chosen.subList(0, Math.max(0, Math.min(count, chosen.size()))));
+    }
+
+    /** Whether a building at {@code at}, reaching {@code reach} blocks, stands clear of all of {@code taken}. */
+    private static boolean clearOf(@Nonnull List<Footprint> taken, @Nonnull Anchor at, double reach) {
+        for (Footprint footprint : taken) {
+            if (!footprint.clears(at.x(), at.z(), reach)) {
                 return false;
             }
         }
         return true;
+    }
+
+    /** The ground one building covers: a square {@code reach} blocks either way of its centre, however it is turned. */
+    record Footprint(double x, double z, double reach) {
+
+        /** Whether a square of {@code otherReach} round {@code (otherX, otherZ)} leaves at least a block between. */
+        boolean clears(double otherX, double otherZ, double otherReach) {
+            return Math.max(Math.abs(otherX - x), Math.abs(otherZ - z)) >= reach + otherReach + 1.0;
+        }
     }
 }

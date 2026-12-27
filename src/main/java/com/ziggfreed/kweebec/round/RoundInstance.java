@@ -183,6 +183,11 @@ public final class RoundInstance {
         return resolved;
     }
 
+    /** Whether play is over, however it ended: resolved, or force-aborted without an outcome. Any thread. */
+    public boolean isOver() {
+        return resolved || state == InstanceState.EVICTING;
+    }
+
     /** Atomically claim resolution; returns true exactly once (guards double win/lose). */
     public synchronized boolean claimResolution(@Nonnull RoundCompletedEvent.Outcome outcome) {
         if (resolved) {

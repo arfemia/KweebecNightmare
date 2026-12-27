@@ -9,6 +9,7 @@ import java.util.function.Consumer;
 
 import javax.annotation.Nonnull;
 
+import com.hypixel.hytale.logger.sentry.SkipSentryException;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.ziggfreed.kweebec.KweebecNightmarePlugin;
 import com.ziggfreed.kweebec.util.SafeLog;
@@ -22,7 +23,7 @@ import com.ziggfreed.kweebec.util.SafeLog;
  * around the party's centre therefore load first.
  *
  * <p>The future answered here never fails. A load that completes, fails, outlasts its timeout or cannot even
- * start (logged) settles it all the same, answering {@code true} only when every section came in and ticks. A
+ * start (logged, unless the world has stopped: a round that is over needs no ground) settles it all the same, answering {@code true} only when every section came in and ticks. A
  * reader that can live with its own fallback acts on either answer; one that cannot (a prefab paste, a height
  * kept for later) acts only on {@code true}. A load can complete with ground still missing: the chunk store
  * answers a section it could not bring into memory with a null reference rather than a failure, and that
@@ -54,6 +55,9 @@ public final class ColumnLoads {
     @Nonnull
     static CompletableFuture<Boolean> settled(@Nonnull World world, @Nonnull String what,
                                               @Nonnull ChunkColumns columns, long timeoutSeconds) {
+        if (!world.isAlive()) {
+            return CompletableFuture.completedFuture(false);
+        }
         try {
             CompletableFuture<Boolean> load = CompletableFuture
                     .supplyAsync(() -> columns.forceLoad(world), world)
@@ -61,8 +65,10 @@ public final class ColumnLoads {
                     .thenApplyAsync(cameIn -> cameIn && columns.ticking(world), world);
             return settle(load, timeoutSeconds);
         } catch (Throwable t) {
-            // Could not even start the load (a stopping world takes no task).
-            SafeLog.warn("[Kweebec] " + what + " force-load kickoff failed: " + t.getMessage());
+            // Could not even start the load. A stopping world takes no task, which is no fault.
+            if (!worldStopped(t)) {
+                SafeLog.warn("[Kweebec] " + what + " force-load kickoff failed: " + t.getMessage());
+            }
             return CompletableFuture.completedFuture(false);
         }
     }
@@ -93,7 +99,8 @@ public final class ColumnLoads {
     /**
      * The last stage of a chain started on {@link #settled}: logs a throw from the read chained after the load
      * as a WARN naming {@code what}. A throw inside a chained stage only fails the future that stage returns,
-     * so a chain nobody observes, or one whose observer logs only some failures, drops it without a line.
+     * so a chain nobody observes, or one whose observer logs only some failures, drops it without a line. A
+     * read the world refused because it is stopping is not logged: its round is gone.
      * Chained with {@code whenComplete}, it leaves the chain's answer or failure as it was.
      */
     @Nonnull
@@ -111,8 +118,16 @@ public final class ColumnLoads {
             if (error != null) {
                 Throwable thrown = error instanceof CompletionException && error.getCause() != null
                         ? error.getCause() : error;
+                if (worldStopped(thrown)) {
+                    return;
+                }
                 log.accept("[Kweebec] " + what + " read after its force-load failed: " + thrown);
             }
         };
+    }
+
+    /** Whether {@code thrown} is {@code World.execute}'s refusal of a task because the world is stopping. */
+    private static boolean worldStopped(@Nonnull Throwable thrown) {
+        return thrown instanceof SkipSentryException && thrown.getCause() instanceof IllegalThreadStateException;
     }
 }

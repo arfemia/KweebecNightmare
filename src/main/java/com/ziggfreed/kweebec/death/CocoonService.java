@@ -63,7 +63,9 @@ public final class CocoonService {
         // Toasts: the victim + the rest of the party.
         PlayerRef victim = store.getComponent(ref, PlayerRef.getComponentType());
         if (victim != null) {
-            RoundFeedback.dangerToast(victim, Lang.TOAST_COCOONED);
+            // With nobody left standing no teammate can come, and the round ends caught at its next tick.
+            RoundFeedback.dangerToast(victim,
+                    round.activeCount() > 0 ? Lang.TOAST_COCOONED : Lang.TITLE_CAUGHT);
         }
         notifyParty(round, uuid, Lang.TOAST_TEAMMATE_DOWN);
 

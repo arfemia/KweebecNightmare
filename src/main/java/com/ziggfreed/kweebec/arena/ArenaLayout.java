@@ -146,7 +146,7 @@ public final class ArenaLayout {
     }
 
     /** Radius of the shrine ring around spawn. */
-    private static final double SHRINE_RING_RADIUS = 26.0;
+    static final double SHRINE_RING_RADIUS = 26.0;
 
     /** Proximity radius (blocks) for adjacency checks (rescuing a cocooned teammate). The extraction platform
      *  uses the separate {@link #ESCAPE_RADIUS}; shrine cleanse is an F-press furnace, not proximity. */
@@ -174,7 +174,7 @@ public final class ArenaLayout {
      */
     @Nonnull
     public static List<Anchor> shrineAnchors(int count) {
-        return shrineAnchors(count, 0.0);
+        return shrineAnchors(count, 0.0, SHRINE_RING_RADIUS);
     }
 
     /**
@@ -189,12 +189,18 @@ public final class ArenaLayout {
      */
     @Nonnull
     public static List<Anchor> shrineAnchors(int count, long seed) {
+        return shrineAnchors(count, seed, SHRINE_RING_RADIUS);
+    }
+
+    /** {@link #shrineAnchors(int, long)} on a ring of {@code radius} blocks, turned by the same seed. */
+    @Nonnull
+    static List<Anchor> shrineAnchors(int count, long seed, double radius) {
         // A seed-derived rotation in [0, 2pi). Deterministic for a given seed so every client agrees;
         // distinct for distinct rounds so the ring orientation varies. A salt independent of the cave
         // shuffle keeps the two seed-derivations from moving in lockstep.
         Random rng = new Random(seed * 0x9E3779B97F4A7C15L);
         double offset = rng.nextDouble() * 2.0 * Math.PI;
-        return shrineAnchors(count, offset);
+        return shrineAnchors(count, offset, radius);
     }
 
     /**
@@ -203,15 +209,15 @@ public final class ArenaLayout {
      * seeded {@link #shrineAnchors(int, long)} passes a seed-derived offset.
      */
     @Nonnull
-    private static List<Anchor> shrineAnchors(int count, double rotationOffset) {
+    private static List<Anchor> shrineAnchors(int count, double rotationOffset, double radius) {
         List<Anchor> out = new ArrayList<>(Math.max(0, count));
         if (count <= 0) {
             return out;
         }
         for (int i = 0; i < count; i++) {
             double theta = (2.0 * Math.PI * i) / count + rotationOffset;
-            double x = SPAWN.x() + SHRINE_RING_RADIUS * Math.sin(theta);
-            double z = SPAWN.z() - SHRINE_RING_RADIUS * Math.cos(theta);
+            double x = SPAWN.x() + radius * Math.sin(theta);
+            double z = SPAWN.z() - radius * Math.cos(theta);
             // Face the shrine roughly back toward spawn.
             float yaw = (float) Math.atan2(SPAWN.x() - x, SPAWN.z() - z);
             out.add(new Anchor(x, STAND_Y, z, yaw));

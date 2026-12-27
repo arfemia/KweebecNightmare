@@ -2,13 +2,16 @@ package com.ziggfreed.kweebec.round;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
+import com.hypixel.hytale.builtin.instances.config.InstanceWorldConfig;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.logger.sentry.SkipSentryException;
@@ -60,6 +63,9 @@ public final class RoundService {
     private final RoundRegistry registry = new RoundRegistry();
     private final RoundStateMachine stateMachine = new RoundStateMachine(this);
     private final CleanupTicker cleanupTicker = new CleanupTicker(this);
+
+    /** Every instance this run has spawned a round from: a world of one of these names is a round's ground, never home. */
+    private final Set<String> roundInstanceNames = ConcurrentHashMap.newKeySet();
 
     private RoundService() {
     }
@@ -140,6 +146,7 @@ public final class RoundService {
         // Resolve which instance world to spawn (and, for PvP, the chosen arena) BEFORE spawning it.
         ArenaResolver.Resolved arena = ArenaResolver.resolve(round);
         round.setArena(arena.arena());
+        roundInstanceNames.add(arena.instanceName());
 
         CompletableFuture<String> result = new CompletableFuture<>();
         fromWorld.execute(() -> {
@@ -168,9 +175,7 @@ public final class RoundService {
                                 "[Kweebec] spawnInstance failed: "
                                         + (err != null ? err.getMessage() : "null world"));
                         // The instance never came up; give every stripped player their gear back.
-                        for (UUID p : round.participantList()) {
-                            RoundInventoryGuard.restore(p);
-                        }
+                        giveBackToAll(round);
                         registry.remove(roundId);
                         result.completeExceptionally(err != null ? err
                                 : new IllegalStateException("null instance world"));
@@ -181,6 +186,7 @@ public final class RoundService {
                 });
             } catch (Throwable t) {
                 KweebecNightmarePlugin.LOGGER.atSevere().log("[Kweebec] startRound failed: " + t.getMessage());
+                giveBackToAll(round);
                 registry.remove(roundId);
                 result.completeExceptionally(t);
             }
@@ -226,10 +232,16 @@ public final class RoundService {
         }
     }
 
-    /** Mark a party member as having left and free their registry binding immediately. */
-    private void dropMember(@Nonnull RoundInstance round, @Nonnull UUID member) {
+    /**
+     * A player is out of the round without having walked out of it (they never arrived, they disconnected, they
+     * turned up at home): mark them left, free their binding and give back what the round holds, at once when they
+     * are online at home, else when they next are. The one drop path, whichever mode or step noticed. Any thread.
+     */
+    public void dropMember(@Nonnull RoundInstance round, @Nonnull UUID member) {
         round.markLeft(member);
+        round.removeHud(member);
         registry.unbindPlayer(member);
+        giveBackAtHome(round, member);
     }
 
     private void onInstanceReady(@Nonnull RoundInstance round, @Nonnull World instWorld) {
@@ -381,13 +393,10 @@ public final class RoundService {
             if (mode != null) {
                 mode.onTeardown(round, world, store);
             }
-            // Generic per-player HUD restore.
+            // Generic per-player HUD restore, for whoever still stands in this world.
+            UUID worldUuid = world.getWorldConfig().getUuid();
             for (PlayerRoundState st : round.playerStates()) {
-                PlayerRef pr = Universe.get().getPlayer(st.playerId());
-                if (pr == null) {
-                    continue;
-                }
-                Ref<EntityStore> ref = pr.getReference();
+                Ref<EntityStore> ref = RoundModeSupport.presentRef(st.playerId(), worldUuid);
                 if (ref != null && ref.isValid()) {
                     RoundFeedback.restoreHud(store, ref, round.hud(st.playerId()));
                 }
@@ -400,16 +409,24 @@ public final class RoundService {
 
     private void finalizeAndEject(@Nonnull RoundInstance round, @Nonnull World world, boolean fullHeal) {
         // The last player can leave during the result hold, and the emptied world is then already removed:
-        // everyone is home, so only the round's own entry is left to drop.
-        if (!world.isAlive()) {
+        // everyone is home, so what is left is to give back what is still held and drop the round's own entry.
+        if (!runIn(world, () -> ejectAll(round, world, fullHeal))) {
+            giveBackToAll(round);
             registry.remove(round.roundId());
-            return;
+        }
+    }
+
+    /** Hand {@code task} to {@code world}; false, with nothing run, when that world has stopped or is stopping. */
+    private static boolean runIn(@Nonnull World world, @Nonnull Runnable task) {
+        if (!world.isAlive()) {
+            return false;
         }
         try {
-            world.execute(() -> ejectAll(round, world, fullHeal));
+            world.execute(task);
+            return true;
         } catch (SkipSentryException stopped) {
             // The world stopped between the check and the hand-over (World.execute's refusal).
-            registry.remove(round.roundId());
+            return false;
         }
     }
 
@@ -417,16 +434,15 @@ public final class RoundService {
     private void ejectAll(@Nonnull RoundInstance round, @Nonnull World world, boolean fullHeal) {
         try {
             Store<EntityStore> store = world.getEntityStore().getStore();
+            UUID worldUuid = world.getWorldConfig().getUuid();
             for (PlayerRoundState st : round.playerStates()) {
                 // One player's failed exit never keeps the others in the instance.
                 try {
-                    PlayerRef pr = Universe.get().getPlayer(st.playerId());
-                    if (pr == null) {
-                        continue;
-                    }
-                    Ref<EntityStore> ref = pr.getReference();
+                    Ref<EntityStore> ref = RoundModeSupport.presentRef(st.playerId(), worldUuid);
                     if (ref != null && ref.isValid()) {
-                        reviveThenExit(world, store, ref, fullHeal);
+                        reviveThenExit(round, world, store, ref, fullHeal);
+                    } else {
+                        giveBackAtHome(round, st.playerId());
                     }
                 } catch (Throwable t) {
                     KweebecNightmarePlugin.LOGGER.atWarning().log(
@@ -460,7 +476,7 @@ public final class RoundService {
      *
      * <p>Runs on the instance world thread; the exit re-hops via {@code world.execute}.
      */
-    private void reviveThenExit(@Nonnull World world, @Nonnull Store<EntityStore> store,
+    private void reviveThenExit(@Nonnull RoundInstance round, @Nonnull World world, @Nonnull Store<EntityStore> store,
                                @Nonnull Ref<EntityStore> ref, boolean fullHeal) {
         // Capture the UUID now: the cross-world exit invalidates this ref, so the
         // post-exit heal must re-resolve the player by UUID in the overworld.
@@ -485,10 +501,10 @@ public final class RoundService {
                 }
                 if (wasDead) {
                     ZigScheduler.schedule(
-                            () -> exitFromInstance(world, ref, playerId, fullHeal),
+                            () -> exitFromInstance(round, world, ref, playerId, fullHeal),
                             REVIVE_SETTLE_MS, TimeUnit.MILLISECONDS);
                 } else {
-                    exitFromInstance(world, ref, playerId, fullHeal);
+                    exitFromInstance(round, world, ref, playerId, fullHeal);
                 }
             });
         } catch (Throwable t) {
@@ -497,20 +513,20 @@ public final class RoundService {
                     "[Kweebec] reviveThenExit failed, exiting directly: " + t.getMessage());
             if (ref.isValid()) {
                 InstanceLifecycle.exit(ref, store)
-                        .whenComplete((v2, e2) -> scheduleOverworldResync(playerId, fullHeal));
+                        .whenComplete((v2, e2) -> scheduleOverworldResync(round, playerId, fullHeal));
             }
         }
     }
 
     /** Cross-world exit on the instance world thread, then resync (and, on a win, full-heal) once back in the overworld. */
-    private void exitFromInstance(@Nonnull World world, @Nonnull Ref<EntityStore> ref, @Nullable UUID playerId,
-                                  boolean fullHeal) {
+    private void exitFromInstance(@Nonnull RoundInstance round, @Nonnull World world,
+                                  @Nonnull Ref<EntityStore> ref, @Nullable UUID playerId, boolean fullHeal) {
         world.execute(() -> {
             try {
                 Store<EntityStore> ws = world.getEntityStore().getStore();
                 if (ref.isValid()) {
                     InstanceLifecycle.exit(ref, ws)
-                            .whenComplete((v2, e2) -> scheduleOverworldResync(playerId, fullHeal));
+                            .whenComplete((v2, e2) -> scheduleOverworldResync(round, playerId, fullHeal));
                 }
             } catch (Throwable t) {
                 KweebecNightmarePlugin.LOGGER.atWarning().log(
@@ -521,12 +537,12 @@ public final class RoundService {
 
     /**
      * After a player has fully returned to the overworld, clear any stale {@code PendingTeleport} left over
-     * from the death respawn's same-world teleport, then clear the cocoon root + restore the inventory
-     * snapshot. On a round WIN ({@code fullHeal}) the survivor is also topped off to full health via the
-     * ziggfreed-common {@link HealthUtil} (the same native {@code EntityStats} heal the MMO health-tick path
-     * uses), so a battered winner returns whole. Best-effort; never throws.
+     * from the death respawn's same-world teleport, then clear the cocoon root + give back what the round
+     * borrowed ({@link #giveBack}; on a round WIN, {@code fullHeal}, with full health). A player who is not
+     * home yet, or already in another round, is left alone: what is held waits for their next ready world.
+     * Best-effort; never throws.
      */
-    private void scheduleOverworldResync(@Nullable UUID uuid, boolean fullHeal) {
+    private void scheduleOverworldResync(@Nonnull RoundInstance round, @Nullable UUID uuid, boolean fullHeal) {
         if (uuid == null) {
             return;
         }
@@ -542,17 +558,12 @@ public final class RoundService {
                 }
                 w.execute(() -> {
                     Ref<EntityStore> r = back.getReference();
-                    if (r != null) {
+                    if (r != null && r.isValid() && isHome(round, uuid, w)) {
                         Store<EntityStore> ws = w.getEntityStore().getStore();
                         PlayerResync.clearPendingTeleport(r, ws);
                         // Clear the cocoon root + any round effect HERE (in the overworld) so the removal syncs.
                         CocoonService.clearEffects(r, ws);
-                        // Restore the inventory snapshot taken on entry (drops in-round loot; no-op in KEEP).
-                        RoundInventoryGuard.restore(ws, r, uuid);
-                        // On a win, fully heal the survivor now that they are back in the overworld.
-                        if (fullHeal) {
-                            HealthUtil.fullHeal(ws, r);
-                        }
+                        giveBack(round, w, ws, r, uuid, fullHeal);
                     }
                 });
             } catch (Throwable t) {
@@ -560,6 +571,96 @@ public final class RoundService {
                         "[Kweebec] clear-pending-teleport after exit failed: " + t.getMessage());
             }
         }, 500, TimeUnit.MILLISECONDS);
+    }
+
+    // --- giving back what a round borrowed ---
+
+    /** After the gear is back on, how long the player's maxima get to follow it (the engine's next stat pass). */
+    private static final long STATS_SETTLE_MS = 1000;
+
+    /**
+     * World-thread, at home: put the player's gear back on, then, once their maxima have followed it, raise their
+     * stats to the shares they went in with, or to full health on a win. What was given back is no longer held, so a
+     * second call changes nothing; a player gone before the second step still has their shares held for the next
+     * {@link #onPlayerReady}.
+     */
+    private void giveBack(@Nullable RoundInstance round, @Nonnull World world, @Nonnull Store<EntityStore> store,
+                          @Nonnull Ref<EntityStore> ref, @Nonnull UUID uuid, boolean fullHeal) {
+        RoundInventoryGuard.giveGearBack(store, ref, uuid);
+        ZigScheduler.schedule(() -> {
+            Ref<EntityStore> now = RoundModeSupport.presentRef(uuid, world.getWorldConfig().getUuid());
+            if (now == null || !now.isValid() || !isHome(round, uuid, world)) {
+                return;
+            }
+            Store<EntityStore> ws = world.getEntityStore().getStore();
+            RoundInventoryGuard.giveStatsBack(ws, now, uuid);
+            if (fullHeal) {
+                // The survivor of a win comes home whole, however they went in.
+                HealthUtil.fullHeal(ws, now);
+            }
+        }, STATS_SETTLE_MS, TimeUnit.MILLISECONDS, world);
+    }
+
+    /**
+     * Give back what is held for a player who left {@code round} without its own exit sending them home. A no-op
+     * with nothing held, for a player who is offline (their next {@link #onPlayerReady} does it), and for one not
+     * home. Any thread.
+     */
+    private void giveBackAtHome(@Nullable RoundInstance round, @Nonnull UUID uuid) {
+        if (!RoundInventoryGuard.holds(uuid)) {
+            return;
+        }
+        PlayerRef pr = Universe.get().getPlayer(uuid);
+        World world = pr == null ? null : Universe.get().getWorld(pr.getWorldUuid());
+        if (world == null) {
+            return;
+        }
+        runIn(world, () -> {
+            Ref<EntityStore> ref = pr.getReference();
+            if (ref != null && ref.isValid() && isHome(round, uuid, world)) {
+                giveBack(round, world, world.getEntityStore().getStore(), ref, uuid, false);
+            }
+        });
+    }
+
+    private void giveBackToAll(@Nonnull RoundInstance round) {
+        for (UUID member : round.participantList()) {
+            giveBackAtHome(round, member);
+        }
+    }
+
+    /**
+     * Whether a player in {@code world}, on their way out of {@code round} ({@code null} for none), may have their
+     * things back there: not on any round's ground, which saves no player and is deleted with what they carry, and
+     * not bound to another round, which holds them for its own exit.
+     */
+    private boolean isHome(@Nullable RoundInstance round, @Nonnull UUID uuid, @Nonnull World world) {
+        RoundInstance bound = registry.forPlayer(uuid);
+        return (bound == null || bound == round) && !isRoundGround(world);
+    }
+
+    private boolean isRoundGround(@Nonnull World world) {
+        InstanceWorldConfig instance = InstanceWorldConfig.get(world.getWorldConfig());
+        String name = instance == null ? null : instance.getInstanceName();
+        return name != null && roundInstanceNames.contains(name);
+    }
+
+    /**
+     * World-thread: a player is ready in {@code world}. On a round's ground nothing happens. Anywhere else they are
+     * home: one still bound to a round that is up has left it (a rejoin lands at home, never back inside), so it
+     * lets them go; and whatever is held is given back. A round still loading keeps its members, who stand at home
+     * until it is ready.
+     */
+    void onPlayerReady(@Nonnull UUID uuid, @Nonnull World world) {
+        if (isRoundGround(world)) {
+            return;
+        }
+        RoundInstance bound = registry.forPlayer(uuid);
+        if (bound == null) {
+            giveBackAtHome(null, uuid);
+        } else if (bound.world() != null) {
+            dropMember(bound, uuid);
+        }
     }
 
     // --- voluntary exit ---
@@ -577,10 +678,10 @@ public final class RoundService {
         if (world == null || pr == null) {
             return;
         }
-        world.execute(() -> {
+        boolean handed = runIn(world, () -> {
             try {
                 Store<EntityStore> store = world.getEntityStore().getStore();
-                Ref<EntityStore> ref = pr.getReference();
+                Ref<EntityStore> ref = RoundModeSupport.presentRef(uuid, world.getWorldConfig().getUuid());
                 // The handle goes with the HUD, so a revive that throws leaves no tick pushing to a dropped HUD.
                 Object hud = round.hud(uuid);
                 round.removeHud(uuid);
@@ -589,12 +690,17 @@ public final class RoundService {
                     // A swapped model is restored by the PlayerReady catch-all when this player reaches the
                     // overworld (the robust path covering exit / disconnect / relog / crash); not here.
                     // A voluntary leave is not a win, so no full-heal on return.
-                    reviveThenExit(world, store, ref, false);
+                    reviveThenExit(round, world, store, ref, false);
+                } else {
+                    giveBackAtHome(round, uuid);
                 }
             } catch (Throwable t) {
                 KweebecNightmarePlugin.LOGGER.atWarning().log("[Kweebec] exit failed: " + t.getMessage());
             }
         });
+        if (!handed) {
+            giveBackAtHome(round, uuid);
+        }
     }
 
     /**

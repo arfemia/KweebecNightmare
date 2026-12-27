@@ -36,6 +36,9 @@ public final class ChaseState {
     private final Map<Vector3i, ShrineState> discovered = new HashMap<>();
     /** Per-cave resolved surface top-Y (cave anchor index -> Y), so {@code ArenaBuilder}'s +4s/+9s re-carve reuses the same Y instead of re-probing the already-carved surface (which would stack shafts). World-thread only. */
     private final Map<Integer, Integer> caveCarveY = new HashMap<>();
+    /** This round's cave shafts, chosen by {@code ShrinePlacement} clear of the hosts worldgen placed; null until then. */
+    @Nullable
+    private volatile List<Anchor> caves;
     /**
      * The resolved SURFACE shrine world positions for this round (worldgen-detected hosts plus any
      * runtime top-up), published by {@code ShrinePlacement} once the play core is force-loaded and the
@@ -127,6 +130,16 @@ public final class ChaseState {
 
     public boolean allShrinesLit() {
         return litShrines() >= totalShrines;
+    }
+
+    /** Where this round's cave shafts go, or {@code null} until {@code ShrinePlacement} has chosen. Any thread. */
+    @Nullable
+    public List<Anchor> caves() {
+        return caves;
+    }
+
+    public void setCaves(@Nonnull List<Anchor> caves) {
+        this.caves = List.copyOf(caves);
     }
 
     /** The resolved cave surface top-Y for a cave index, or {@code null} if not yet carved. World-thread only. */

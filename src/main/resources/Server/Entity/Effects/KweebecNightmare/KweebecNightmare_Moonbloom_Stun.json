@@ -3,7 +3,7 @@
   "Parent": "Stun",
   "Duration": 2.5,
   "OverlapBehavior": "Overwrite",
-  "Debuff": true,
+  "Debuff": false,
   "Tags": { "ZigWeakSpot": ["Anyone"], "ZigEffectFamily": ["Stunned"], "ZigControl": ["Fixed"] },
   "ApplicationEffects": {
     "HorizontalSpeedMultiplier": 0.0,
